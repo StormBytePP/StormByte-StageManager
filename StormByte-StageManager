@@ -1749,17 +1749,15 @@ stop_sccache_server() {
 		"Stopping sccache server" || true
 }
 
-# @brief Print sccache --show-stats from inside the stage when the binary exists.
-show_sccache_stats() {
-	[[ "${USE_SCCACHE:-NO}" != "YES" ]] && return 0
-	[[ -n "${tmp_folder:-}" && -x "${tmp_folder}/usr/bin/sccache" ]] || return 0
-
-	section "sccache statistics"
-	chroot "${tmp_folder}" /usr/bin/env \
-		"SCCACHE_DIR=${SCCACHE_DIR}" \
-		"SCCACHE_CACHE_SIZE=${SCCACHE_CACHE_SIZE:-20G}" \
-		/usr/bin/sccache --show-stats 2>/dev/null || true
-	printf '\n'
+# @brief Print ccache -s from inside the stage when the binary exists.
+show_ccache_stats() {
+	[[ "${USE_CCACHE}" != "YES" ]] && return 0
+	if [[ -n "${tmp_folder:-}" && -x "${tmp_folder}/usr/bin/ccache" ]]; then
+		section "ccache statistics"
+		chroot "${tmp_folder}" /usr/bin/env "CCACHE_DIR=${CCACHE_DIR}" \
+			/usr/bin/ccache -s 2>/dev/null || true
+		printf '\n'
+	fi
 }
 
 # @brief Print sccache --show-stats from inside the stage when the binary exists.

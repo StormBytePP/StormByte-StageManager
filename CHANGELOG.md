@@ -7,7 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-[Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/2.0.0...HEAD
+[Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/2.0.1...HEAD
+
+## [2.0.1] - 2026-09-16
+
+Restore post-chroot ccache statistics that `use` / `rebase` already invoked.
+
+### Fixed
+
+- `show_ccache_stats` was called after `do_chroot` but never defined
+  (`orden no encontrada` on line 1271). Print `ccache -s` from inside the
+  stage when `USE_CCACHE=YES` and the stage binary exists.
+- Drop the duplicated `show_sccache_stats` definition left next to the
+  missing ccache helper.
+
+[2.0.1]: https://github.com/StormBytePP/StormByte-StageManager/releases/tag/2.0.1
 
 ## [2.0.0] - 2026-09-01
 
