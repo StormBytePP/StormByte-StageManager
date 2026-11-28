@@ -304,6 +304,8 @@ Later sessions bind the same workspace into their stage tree and join the
 holder list.
 .B flock
 plus a holders file of live PIDs; dead PIDs are pruned.
+Concurrent sessions must use the same workspace root and sidecar.
+An abandoned mounted workspace is left intact for manual recovery.
 .IP \(bu 3
 On exit, each session drops itself. The
 .B last

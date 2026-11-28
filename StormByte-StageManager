@@ -1532,6 +1532,8 @@ _cache_holders_path() { printf '%s/%s.holders' "${CACHE_LOCK_DIR}" "$1"; }
 # @brief Refcount file for a named FILE cache.
 _cache_ref_path()     { printf '%s/%s.ref' "${CACHE_LOCK_DIR}" "$1"; }
 
+_cache_identity_path() { printf '%s/%s.identity' "${CACHE_LOCK_DIR}" "$1"; }
+
 # @brief Join (or create) the shared FILE workspace and bind it into the stage.
 # @param $1 name (ccache|sccache)
 # @param $2 share_root tmpfs mountpoint
@@ -1541,13 +1543,15 @@ _cache_ref_path()     { printf '%s/%s.ref' "${CACHE_LOCK_DIR}" "$1"; }
 # @note First live session unpacks the sidecar. SKIP_CACHE=1 / DRY_RUN=1 no-op.
 cache_file_acquire_one() {
 	local name="$1" root="$2" tbz2="$3" sz="$4" stage_mp="$5"
-	local lockf holdf refh live pid tmp
+	local lockf holdf refh identityf identity live pid tmp
 
 	[[ "${SKIP_CACHE}" == "1" || "${DRY_RUN}" == "1" ]] && return 0
 
 	lockf="$(_cache_lock_path "${name}")"
 	holdf="$(_cache_holders_path "${name}")"
 	refh="$(_cache_ref_path "${name}")"
+	identityf="$(_cache_identity_path "${name}")"
+	identity="$(realpath -m -- "${root}")"$'\n'"$(realpath -m -- "${tbz2}")"
 
 	mkdir -p "${CACHE_LOCK_DIR}"
 	exec 9>"${lockf}"
@@ -1568,20 +1572,25 @@ cache_file_acquire_one() {
 
 	if [[ "${live}" -eq 0 ]]; then
 		mkdir -p "${root}"
-		if ! mountpoint -q "${root}" 2>/dev/null; then
-			run_step "Shared ${name} tmpfs at ${root} (${sz})" mount -t tmpfs -o "size=${sz}" tmpfs "${root}"
+		if mountpoint -q "${root}" 2>/dev/null; then
+			displayError "Unclaimed ${name} workspace is still mounted at ${root}; recover it before retrying"
 		fi
+		printf '%s\n' "${identity}" > "${identityf}" || displayError "Could not record ${name} workspace identity"
+		run_step "Shared ${name} tmpfs at ${root} (${sz})" mount -t tmpfs -o "size=${sz}" tmpfs "${root}"
 		if [[ -f "${tbz2}" ]]; then
-			find "${root}" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
 			printf "  ${_CLR_BOLD_CYAN}◆${_CLR_RESET} ${_CLR_WHITE}Unpacking %s into shared workspace${_CLR_RESET} ${_CLR_DIM}…${_CLR_RESET}\n" "${name}"
 			if ( cd "${root}" && pv "${tbz2}" | bzip2 -d -c | "${tar_decompress[@]}" ); then
 				printf "  ${_CLR_BOLD_GREEN}✓ OK${_CLR_RESET}\n"
 			else
 				printf "  ${_CLR_BOLD_RED}✗ FAIL${_CLR_RESET}\n"
-				warn "${name} unpack failed — continuing with empty workspace"
+				displayError "${name} unpack failed; workspace retained at ${root}"
 			fi
 		fi
 	else
+		[[ -f "${identityf}" && "$(< "${identityf}")" == "${identity}" ]] \
+			|| displayError "Shared ${name} workspace belongs to a different root or sidecar"
+		mountpoint -q "${root}" 2>/dev/null \
+			|| displayError "Shared ${name} workspace is not mounted: ${root}"
 		info "${name}" "joining shared workspace (${live} session(s) already active)"
 	fi
 
@@ -1589,27 +1598,27 @@ cache_file_acquire_one() {
 	live=$((live + 1))
 	echo "${live}" > "${refh}"
 
+	case "${name}" in
+		ccache)  _ccache_holder=1 ;;
+		sccache) _sccache_holder=1 ;;
+	esac
 	flock -u 9
 	exec 9>&-
 
 	mkdir -p "${stage_mp}"
 	run_step "Binding shared ${name} → stage" mount --bind "${root}" "${stage_mp}"
-
-	case "${name}" in
-		ccache)  _ccache_holder=1 ;;
-		sccache) _sccache_holder=1 ;;
-	esac
 }
 
 # @brief Drop this PID from the holder list; last one packs the sidecar and umounts.
 # @param $1 name  $2 share_root  $3 sidecar path
 cache_file_release_one() {
 	local name="$1" root="$2" tbz2="$3"
-	local lockf holdf refh live pid tmp partial
+	local lockf holdf refh identityf live pid tmp partial
 
 	lockf="$(_cache_lock_path "${name}")"
 	holdf="$(_cache_holders_path "${name}")"
 	refh="$(_cache_ref_path "${name}")"
+	identityf="$(_cache_identity_path "${name}")"
 
 	mkdir -p "${CACHE_LOCK_DIR}"
 	exec 9>"${lockf}"
@@ -1657,10 +1666,11 @@ cache_file_release_one() {
 			umount "${root}" 2>/dev/null || umount -l "${root}" 2>/dev/null || true
 		fi
 		rm -f "${holdf}" "${refh}" 2>/dev/null || true
+		if ! mountpoint -q "${root}" 2>/dev/null; then
+			rm -f -- "${identityf}" || warn "Could not remove ${name} workspace identity"
+		fi
 		if [[ -d "${root}" ]] && ! mountpoint -q "${root}" 2>/dev/null; then
-			rmdir "${root}" 2>/dev/null \
-				|| rm -rf "${root}" 2>/dev/null \
-				|| true
+			rmdir "${root}" 2>/dev/null || warn "Could not remove ${name} workspace directory: ${root}"
 		fi
 	else
 		info "${name}" "still in use by ${live} session(s) — skip pack"

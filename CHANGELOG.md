@@ -36,6 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unavailable or unverifiable checksum.
 - Keep shared-cache lock files in place so concurrent processes cannot lock
   different inodes for the same cache.
+- Bind each shared cache workspace to its configured root and sidecar; reject
+  mismatched sessions or abandoned mounted workspaces rather than mixing or
+  deleting cache data. Abort if unpacking fails.
 
 [Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/2.0.1...HEAD
 

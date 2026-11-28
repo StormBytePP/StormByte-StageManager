@@ -230,6 +230,8 @@ First session mounts the tmpfs and unpacks the sidecar if it exists. Later
 sessions bind the same workspace. Last session out packs and unmounts.
 Independent of “Save changes?”. sccache’s server is stopped before any umount.
 `SKIP_CACHE=1` skips acquire/pack for that run.
+Sessions sharing a cache must use the same workspace root and sidecar. An
+abandoned mounted workspace is retained for manual recovery.
 
 BIND mode is the other exclusive: host directory, no sidecar.
 
