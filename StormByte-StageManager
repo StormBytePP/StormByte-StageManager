@@ -563,10 +563,9 @@ help_download() {
 	printf "    Default profile: ${_UI_CYAN}default${_UI_RESET}. Retries transient network failures.\n"
 	printf "    Does not require root if TARBALL_FOLDER is writable.\n\n"
 	printf "  ${_UI_BOLD_WHITE}i486${_UI_RESET}     default\n"
-	printf "  ${_UI_BOLD_WHITE}i686${_UI_RESET}     default  hardened  systemd  uclibc-hardened  uclibc-vanilla\n"
+	printf "  ${_UI_BOLD_WHITE}i686${_UI_RESET}     default  hardened  systemd\n"
 	printf "  ${_UI_BOLD_WHITE}amd64${_UI_RESET}    default  hardened  nomultilib  systemd\n"
-	printf "             hardened+nomultilib  hardened-selinux  hardened-selinux+nomultilib\n"
-	printf "             uclibc-hardened  uclibc-vanilla\n"
+	printf "             hardened-selinux\n"
 	printf "  ${_UI_BOLD_WHITE}x32${_UI_RESET}      default\n\n"
 }
 
@@ -2173,8 +2172,9 @@ check_download_parameters() {
 				default)         stage_info_file="latest-stage3-i686-openrc.txt" ;;
 				hardened)        stage_info_file="latest-stage3-i686-hardened-openrc.txt" ;;
 				systemd)         stage_info_file="latest-stage3-i686-systemd.txt" ;;
-				uclibc-hardened) stage_info_file="latest-stage3-i686-uclibc-hardened.txt" ;;
-				uclibc-vanilla)  stage_info_file="latest-stage3-i686-uclibc-vanilla.txt" ;;
+				uclibc-hardened|uclibc-vanilla)
+					displayError "Gentoo does not currently publish a stage3 for '${arch} ${profile}'; see help download"
+					;;
 				*) profile_error=1 ;;
 			esac
 			;;
@@ -2185,11 +2185,10 @@ check_download_parameters() {
 				hardened)                     stage_info_file="latest-stage3-amd64-hardened-openrc.txt" ;;
 				nomultilib)                   stage_info_file="latest-stage3-amd64-nomultilib-openrc.txt" ;;
 				systemd)                      stage_info_file="latest-stage3-amd64-systemd.txt" ;;
-				hardened+nomultilib)          stage_info_file="latest-stage3-amd64-hardened+nomultilib-openrc.txt" ;;
 				hardened-selinux)             stage_info_file="latest-stage3-amd64-hardened-selinux-openrc.txt" ;;
-				hardened-selinux+nomultilib)  stage_info_file="latest-stage3-amd64-hardened-selinux+nomultilib-openrc.txt" ;;
-				uclibc-hardened)              stage_info_file="latest-stage3-amd64-uclibc-hardened.txt" ;;
-				uclibc-vanilla)               stage_info_file="latest-stage3-amd64-uclibc-vanilla.txt" ;;
+				hardened+nomultilib|hardened-selinux+nomultilib|uclibc-hardened|uclibc-vanilla)
+					displayError "Gentoo does not currently publish a stage3 for '${arch} ${profile}'; see help download"
+					;;
 				*) profile_error=1 ;;
 			esac
 			;;

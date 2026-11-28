@@ -63,8 +63,8 @@ _StormByte_StageManager() {
 	local notes_subcommands="edit delete list"
 
 	local profiles_i486="default"
-	local profiles_i686="default hardened systemd uclibc-hardened uclibc-vanilla"
-	local profiles_amd64="default hardened nomultilib systemd hardened+nomultilib hardened-selinux hardened-selinux+nomultilib uclibc-hardened uclibc-vanilla"
+	local profiles_i686="default hardened systemd"
+	local profiles_amd64="default hardened nomultilib systemd hardened-selinux"
 	local profiles_x32="default"
 
 	local cmd="${words[1]}"

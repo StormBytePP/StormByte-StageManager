@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Stop advertising Gentoo stage profiles whose indexes are not currently published,
+  and report those profiles as unavailable instead of retrying a 404.
 - Extract the verified contents of signed Gentoo indexes and DIGESTS before
   parsing them; GnuPG's `gpgv` verifies clear-signed files without writing them.
 - Preserve environment overrides across configuration loading; explicit

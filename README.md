@@ -167,6 +167,9 @@ Ctrl-C deletes the partial; the original stage is untouched.
 for stages selected in subdirectories or by absolute path.
 `rebase` refuses to overwrite an existing destination.
 `download` also refuses to overwrite an existing stage.
+See `help download` for available profiles. Gentoo does not currently publish
+the formerly listed `hardened+nomultilib`, `hardened-selinux+nomultilib`, or
+`uclibc` stage variants.
 If saving fails, the extracted tree is preserved and its path is shown.
 Recover tmpfs or zram data before unmounting or rebooting.
 A nonzero chroot exit also preserves the tree and reports an error.
