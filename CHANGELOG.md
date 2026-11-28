@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Require verified Gentoo signatures on the stage index and DIGESTS, then check
   the SHA-512 or SHA-256 entry from the signed DIGESTS; never accept an
   unavailable or unverifiable checksum.
+- Keep shared-cache lock files in place so concurrent processes cannot lock
+  different inodes for the same cache.
 
 [Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/2.0.1...HEAD
 

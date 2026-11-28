@@ -1686,16 +1686,6 @@ cache_release() {
 		_ccache_holder=0
 	fi
 
-	if [[ ! -e "$(_cache_holders_path ccache)" \
-		&& ! -e "$(_cache_holders_path sccache)" \
-		&& ! -e "$(_cache_ref_path ccache)" \
-		&& ! -e "$(_cache_ref_path sccache)" ]]; then
-		rm -f \
-			"$(_cache_lock_path ccache)" \
-			"$(_cache_lock_path sccache)" \
-			2>/dev/null || true
-		rmdir "${CACHE_LOCK_DIR}" 2>/dev/null || true
-	fi
 }
 
 # @brief Write /etc/sandbox.d/80stormbyte-sccache inside the stage tree.
