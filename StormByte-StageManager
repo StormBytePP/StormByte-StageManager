@@ -562,7 +562,7 @@ cmd_help() {
 # @return 0 and prints the format; 1 if unknown.
 # @note To be moved to functions.sh (generic compressor table).
 format_from_extension() {
-	local ext="$1"
+	local ext="${1,,}"
 	case "${ext}" in
 		gz|tar.gz|tgz|tgzip)                 printf 'gzip\n' ;;
 		bz2|tar.bz2|tbz2|tbzip2)             printf 'bzip2\n' ;;
@@ -589,25 +589,16 @@ canonical_extension() {
 # @brief Split a basename into stem + extension and set tarball_format.
 # @param $1 Basename of a stage archive.
 parse_tarball_name() {
-	local name="$1"
-	case "${name}" in
-		*.tar.gz)   tarball_filename="${name%.tar.gz}";   tarball_extension="tar.gz" ;;
-		*.tar.bz2)  tarball_filename="${name%.tar.bz2}";  tarball_extension="tar.bz2" ;;
-		*.tar.xz)   tarball_filename="${name%.tar.xz}";   tarball_extension="tar.xz" ;;
-		*.tar.zstd) tarball_filename="${name%.tar.zstd}"; tarball_extension="tar.zstd" ;;
-		*.tar.zst)  tarball_filename="${name%.tar.zst}";  tarball_extension="tar.zst" ;;
-		*.tgzip)    tarball_filename="${name%.tgzip}";    tarball_extension="tgzip" ;;
-		*.tbzip2)   tarball_filename="${name%.tbzip2}";   tarball_extension="tbzip2" ;;
-		*.tzstd)    tarball_filename="${name%.tzstd}";    tarball_extension="tzstd" ;;
-		*.tzd)      tarball_filename="${name%.tzd}";      tarball_extension="tzd" ;;
-		*.tgz)      tarball_filename="${name%.tgz}";      tarball_extension="tgz" ;;
-		*.tbz2)     tarball_filename="${name%.tbz2}";     tarball_extension="tbz2" ;;
-		*.txz)      tarball_filename="${name%.txz}";      tarball_extension="txz" ;;
-		*)
-			tarball_filename="${name%.*}"
-			tarball_extension="${name##*.}"
-			;;
+	local name="$1" lower="${1,,}"
+	case "${lower}" in
+		*.tar.gz)   tarball_extension="tar.gz" ;;
+		*.tar.bz2)  tarball_extension="tar.bz2" ;;
+		*.tar.xz)   tarball_extension="tar.xz" ;;
+		*.tar.zstd) tarball_extension="tar.zstd" ;;
+		*.tar.zst)  tarball_extension="tar.zst" ;;
+		*)          tarball_extension="${lower##*.}" ;;
 	esac
+	tarball_filename="${name:0:${#name}-${#tarball_extension}-1}"
 	tarball_format="$(format_from_extension "${tarball_extension}")" \
 		|| displayError "Unknown format: ${tarball_extension} (gzip|bzip2|xz|zstd / tgzip|tbzip2|txz|tzd|tzstd)"
 }

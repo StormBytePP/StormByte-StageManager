@@ -53,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fall back to the standard `zstd` compressor when `pzstd` is unavailable.
 - Validate only settings needed by each command, avoid scanning stages for
   unrelated commands and require `pv` only for operations that use it.
+- Open archives with uppercase extensions consistently with the stage list.
 
 [Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/2.0.1...HEAD
 
