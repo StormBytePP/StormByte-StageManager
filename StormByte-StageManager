@@ -681,15 +681,19 @@ refresh_file_list() {
 	root="$(cd "${TARBALL_FOLDER}" && pwd)" \
 		|| displayError "Cannot access TARBALL_FOLDER: ${TARBALL_FOLDER}"
 
-	mapfile -t file_list < <(
+	mapfile -d '' -t file_list < <(
 		find "${root}" -type f \
 			-iregex '.*\.\(tar\.gz\|tgz\|tgzip\|tar\.bz2\|tbz2\|tbzip2\|tar\.xz\|txz\|tar\.zstd\|tar\.zst\|tzstd\|tzd\)$' \
 			! -name 'ccache.tbz2' \
 			! -name 'sccache.tbz2' \
-			-print 2>/dev/null \
-		| awk '{ print length, $0 }' \
-		| sort -n \
-		| cut -d' ' -f2-
+			-print0 2>/dev/null \
+		| while IFS= read -r -d '' path; do
+			printf '%s %s\0' "${#path}" "${path}"
+		done \
+		| sort -zn \
+		| while IFS= read -r -d '' entry; do
+			printf '%s\0' "${entry#* }"
+		done
 	)
 }
 

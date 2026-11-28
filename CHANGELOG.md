@@ -55,6 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unrelated commands and require `pv` only for operations that use it.
 - Open archives with uppercase extensions consistently with the stage list.
 - List notes for stages in subdirectories as well as the stage folder root.
+- Preserve stage filenames containing newlines when building the stage list.
 - Report note deletion and rename failures, and refuse to overwrite a stage or
   its notes if a rename destination appears concurrently.
 - Reject ambiguous stage basenames and resolve numeric indexes as decimal,
