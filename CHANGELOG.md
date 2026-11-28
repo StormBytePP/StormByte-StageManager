@@ -41,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   deleting cache data. Abort if unpacking fails.
 - Surface cache pack, install and unmount failures and retain mounted workspaces
   for recovery; do not change ownership of sidecars not written by this run.
+- Check shared-cache locking and holder metadata operations and update holder
+  files atomically within the lock directory.
 - Do not recursively change stage-local cache permissions when `SKIP_CACHE=1`.
 - Return the documented runtime error status when shared-library errors occur.
 - Respect `DRY_RUN=1` for note editing and deletion and report editor or

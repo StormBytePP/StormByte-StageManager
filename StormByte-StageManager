@@ -1637,22 +1637,26 @@ cache_file_acquire_one() {
 		|| displayError "Could not determine stage portage GID"
 	identity="$(realpath -m -- "${root}")"$'\n'"$(realpath -m -- "${tbz2}")"$'\n'"${portage_uid}:${portage_gid}"
 
-	mkdir -p "${CACHE_LOCK_DIR}"
-	exec 9>"${lockf}"
-	flock 9
+	mkdir -p "${CACHE_LOCK_DIR}" || displayError "Could not create cache lock directory: ${CACHE_LOCK_DIR}"
+	exec 9>"${lockf}" || displayError "Could not open cache lock: ${lockf}"
+	flock 9 || displayError "Could not lock cache: ${lockf}"
 
 	live=0
-	tmp="$(mktemp)"
+	tmp="$(mktemp -- "${CACHE_LOCK_DIR}/.${name}.holders.XXXXXXXX")" \
+		|| displayError "Could not create ${name} holder file"
 	if [[ -f "${holdf}" ]]; then
 		while IFS= read -r pid || [[ -n "${pid}" ]]; do
 			[[ -z "${pid}" ]] && continue
 			if kill -0 "${pid}" 2>/dev/null; then
-				echo "${pid}" >> "${tmp}"
+				printf '%s\n' "${pid}" >> "${tmp}" || displayError "Could not update ${name} holders"
 				live=$((live + 1))
 			fi
 		done < "${holdf}"
 	fi
-	mv -f "${tmp}" "${holdf}"
+	if ! chmod 644 "${tmp}" || ! mv -f -- "${tmp}" "${holdf}"; then
+		rm -f -- "${tmp}"
+		displayError "Could not install ${name} holder file"
+	fi
 
 	if [[ "${live}" -eq 0 ]]; then
 		mkdir -p "${root}"
@@ -1680,14 +1684,13 @@ cache_file_acquire_one() {
 		info "${name}" "joining shared workspace (${live} session(s) already active)"
 	fi
 
-	echo "$$" >> "${holdf}"
+	printf '%s\n' "$$" >> "${holdf}" || displayError "Could not register ${name} holder"
 	live=$((live + 1))
-	echo "${live}" > "${refh}"
-
 	case "${name}" in
 		ccache)  _ccache_holder=1 ;;
 		sccache) _sccache_holder=1 ;;
 	esac
+	printf '%s\n' "${live}" > "${refh}" || displayError "Could not record ${name} holder count"
 	flock -u 9
 	exec 9>&-
 
@@ -1706,26 +1709,48 @@ cache_file_release_one() {
 	refh="$(_cache_ref_path "${name}")"
 	identityf="$(_cache_identity_path "${name}")"
 
-	mkdir -p "${CACHE_LOCK_DIR}"
-	exec 9>"${lockf}"
-	flock 9
+	mkdir -p "${CACHE_LOCK_DIR}" || { warn "Could not create cache lock directory: ${CACHE_LOCK_DIR}"; return 1; }
+	exec 9>"${lockf}" || { warn "Could not open cache lock: ${lockf}"; return 1; }
+	flock 9 || { warn "Could not lock cache: ${lockf}"; exec 9>&-; return 1; }
 
-	tmp="$(mktemp)"
+	tmp="$(mktemp -- "${CACHE_LOCK_DIR}/.${name}.holders.XXXXXXXX")" || {
+		warn "Could not create ${name} holder file"
+		flock -u 9
+		exec 9>&-
+		return 1
+	}
 	if [[ -f "${holdf}" ]]; then
 		while IFS= read -r pid || [[ -n "${pid}" ]]; do
 			[[ -z "${pid}" || "${pid}" == "$$" ]] && continue
 			if kill -0 "${pid}" 2>/dev/null; then
-				echo "${pid}" >> "${tmp}"
+				printf '%s\n' "${pid}" >> "${tmp}" || {
+					warn "Could not update ${name} holders"
+					rm -f -- "${tmp}"
+					flock -u 9
+					exec 9>&-
+					return 1
+				}
 			fi
 		done < "${holdf}"
 	fi
-	mv -f "${tmp}" "${holdf}"
+	if ! chmod 644 "${tmp}" || ! mv -f -- "${tmp}" "${holdf}"; then
+		warn "Could not install ${name} holder file"
+		rm -f -- "${tmp}"
+		flock -u 9
+		exec 9>&-
+		return 1
+	fi
 
 	live=0
 	if [[ -f "${holdf}" && -s "${holdf}" ]]; then
 		live="$(wc -l < "${holdf}" | tr -d ' ')"
 	fi
-	echo "${live}" > "${refh}"
+	if ! printf '%s\n' "${live}" > "${refh}"; then
+		warn "Could not record ${name} holder count"
+		flock -u 9
+		exec 9>&-
+		return 1
+	fi
 
 	if [[ "${live}" -eq 0 ]]; then
 		if mountpoint -q "${root}" 2>/dev/null; then
