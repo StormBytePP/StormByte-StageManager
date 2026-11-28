@@ -1577,7 +1577,7 @@ _cache_identity_path() { printf '%s/%s.identity' "${CACHE_LOCK_DIR}" "$1"; }
 # @note First live session unpacks the sidecar. SKIP_CACHE=1 / DRY_RUN=1 no-op.
 cache_file_acquire_one() {
 	local name="$1" root="$2" tbz2="$3" sz="$4" stage_mp="$5"
-	local lockf holdf refh identityf identity live pid tmp
+	local lockf holdf refh identityf identity live pid tmp portage_uid portage_gid
 
 	[[ "${SKIP_CACHE}" == "1" || "${DRY_RUN}" == "1" ]] && return 0
 
@@ -1585,7 +1585,11 @@ cache_file_acquire_one() {
 	holdf="$(_cache_holders_path "${name}")"
 	refh="$(_cache_ref_path "${name}")"
 	identityf="$(_cache_identity_path "${name}")"
-	identity="$(realpath -m -- "${root}")"$'\n'"$(realpath -m -- "${tbz2}")"
+	portage_uid="$(chroot "${tmp_folder}" id -u portage)" \
+		|| displayError "Could not determine stage portage UID"
+	portage_gid="$(chroot "${tmp_folder}" id -g portage)" \
+		|| displayError "Could not determine stage portage GID"
+	identity="$(realpath -m -- "${root}")"$'\n'"$(realpath -m -- "${tbz2}")"$'\n'"${portage_uid}:${portage_gid}"
 
 	mkdir -p "${CACHE_LOCK_DIR}"
 	exec 9>"${lockf}"
@@ -1620,9 +1624,11 @@ cache_file_acquire_one() {
 				displayError "${name} unpack failed; workspace retained at ${root}"
 			fi
 		fi
+		run_step "Initializing ${name} ownership" chown -R "${portage_uid}:${portage_gid}" "${root}"
+		run_step "Initializing ${name} permissions" chmod -R u+rwX,g+rwX,o-rwx "${root}"
 	else
 		[[ -f "${identityf}" && "$(< "${identityf}")" == "${identity}" ]] \
-			|| displayError "Shared ${name} workspace belongs to a different root or sidecar"
+			|| displayError "Shared ${name} workspace has a different root, sidecar or portage UID/GID"
 		mountpoint -q "${root}" 2>/dev/null \
 			|| displayError "Shared ${name} workspace is not mounted: ${root}"
 		info "${name}" "joining shared workspace (${live} session(s) already active)"
@@ -1779,8 +1785,6 @@ prepare_cache() {
 		elif [[ "${USE_CCACHE_FILE}" == "YES" && "${SKIP_CACHE}" != "1" ]]; then
 			cache_file_acquire_one "ccache" "${CCACHE_SHARE_ROOT}" "${ccache_file}" \
 				"${CCACHE_TMPFS_SIZE}" "${tmp_folder}${CCACHE_DIR}"
-			chroot "${tmp_folder}" chown -R portage:portage "${CCACHE_DIR}" 2>/dev/null || true
-			chmod -R 770 "${tmp_folder}${CCACHE_DIR}" 2>/dev/null || true
 		fi
 	fi
 	if [[ "${USE_SCCACHE:-NO}" == "YES" ]]; then
@@ -1791,8 +1795,6 @@ prepare_cache() {
 		elif [[ "${USE_SCCACHE_FILE}" == "YES" && "${SKIP_CACHE}" != "1" ]]; then
 			cache_file_acquire_one "sccache" "${SCCACHE_SHARE_ROOT}" "${sccache_file}" \
 				"${SCCACHE_TMPFS_SIZE}" "${tmp_folder}${SCCACHE_DIR}"
-			chroot "${tmp_folder}" chown -R portage:portage "${SCCACHE_DIR}" 2>/dev/null || true
-			chmod -R 770 "${tmp_folder}${SCCACHE_DIR}" 2>/dev/null || true
 		fi
 		install_sccache_sandbox
 	fi

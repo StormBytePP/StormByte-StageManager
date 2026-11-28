@@ -60,6 +60,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reject ambiguous stage basenames and resolve numeric indexes as decimal,
   including indexes with leading zeroes.
 
+### Changed
+
+- Initialize FILE cache permissions only when creating the workspace; reject
+  concurrent stages with different portage UID/GID instead of repeatedly
+  changing ownership beneath running sessions.
+
 [Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/2.0.1...HEAD
 
 ## [2.0.1] - 2026-09-16
