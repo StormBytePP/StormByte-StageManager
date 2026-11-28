@@ -2224,11 +2224,11 @@ cmd_download() {
 cmd_notes() {
 	if [[ "${parameters[1]:-}" == "list" ]]; then
 		section "Stages with notes"
-		local f base found=0
-		for f in "${TARBALL_FOLDER}"/*.notes; do
-			[[ -e "${f}" ]] || continue
-			base="$(basename "${f}" .notes)"
-			printf "  ${_CLR_BOLD_GREEN}•${_CLR_RESET} %s\n" "${base}"
+		local f root found=0
+		root="$(cd "${TARBALL_FOLDER}" && pwd)" || displayError "Cannot access TARBALL_FOLDER"
+		for f in "${file_list[@]}"; do
+			[[ -f "${f}.notes" ]] || continue
+			printf "  ${_CLR_BOLD_GREEN}•${_CLR_RESET} %s\n" "${f#"${root}/"}"
 			found=1
 		done
 		[[ "${found}" -eq 1 ]] || printf "  ${_CLR_DIM}(none)${_CLR_RESET}\n"
@@ -2326,8 +2326,7 @@ main() {
 	check_vars "${command}"
 	set_output_folder
 	case "${command}" in
-		list|use|convert|export|delete|rename|rebase) refresh_file_list ;;
-		notes) [[ "${parameters[1]:-}" == "list" ]] || refresh_file_list ;;
+		list|use|convert|export|delete|rename|rebase|notes) refresh_file_list ;;
 	esac
 
 	case "${command}" in
