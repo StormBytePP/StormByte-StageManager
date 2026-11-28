@@ -43,9 +43,15 @@ require_version "${STORMBYTE_FUNCTIONS_VERSION}" "${REQUIRE_STORMBYTE_FUNCTIONS}
 # functions.sh sets: workdir, self, parameters, current_dir
 current_folder="${current_folder:-$(pwd)}"
 
+_env_tarball_folder="${TARBALL_FOLDER:-}"
+_env_storage_system="${STORAGE_SYSTEM:-}"
+_env_storage_size="${STORAGE_SIZE:-}"
 loadConfig
 
 # Env overrides (same spirit as StormByte-GitHub ROOT=/path …)
+[[ -n "${_env_tarball_folder}" ]] && TARBALL_FOLDER="${_env_tarball_folder}"
+[[ -n "${_env_storage_system}" ]] && STORAGE_SYSTEM="${_env_storage_system}"
+[[ -n "${_env_storage_size}" ]] && STORAGE_SIZE="${_env_storage_size}"
 [[ -n "${TARBALL_FOLDER_OVERRIDE:-}" ]] && TARBALL_FOLDER="${TARBALL_FOLDER_OVERRIDE}"
 [[ -n "${STORAGE_SYSTEM_OVERRIDE:-}" ]] && STORAGE_SYSTEM="${STORAGE_SYSTEM_OVERRIDE}"
 [[ -n "${STORAGE_SIZE_OVERRIDE:-}" ]] && STORAGE_SIZE="${STORAGE_SIZE_OVERRIDE}"

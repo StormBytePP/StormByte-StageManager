@@ -31,8 +31,8 @@ _sbsm_get_config_value() {
 _sbsm_tarball_folder() {
 	local folder
 	folder="$(_sbsm_get_config_value TARBALL_FOLDER)"
-	[[ -n "${TARBALL_FOLDER_OVERRIDE:-}" ]] && folder="${TARBALL_FOLDER_OVERRIDE}"
 	[[ -n "${TARBALL_FOLDER:-}" ]] && folder="${TARBALL_FOLDER}"
+	[[ -n "${TARBALL_FOLDER_OVERRIDE:-}" ]] && folder="${TARBALL_FOLDER_OVERRIDE}"
 	printf '%s' "$folder"
 }
 

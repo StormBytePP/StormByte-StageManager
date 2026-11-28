@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Report the current 2.0.1 version instead of 2.0.0.
+- Preserve environment overrides across configuration loading; explicit
+  `*_OVERRIDE` values take precedence, including in Bash completion.
 
 [Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/2.0.1...HEAD
 

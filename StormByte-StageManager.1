@@ -342,7 +342,8 @@ Skip shared FILE cache acquire and last-holder pack for this run.
 Override
 .B TARBALL_FOLDER
 for this run (also
-.BR TARBALL_FOLDER_OVERRIDE ).
+.BR TARBALL_FOLDER_OVERRIDE ,
+which takes precedence when both are set).
 .TP
 .B STORAGE_SYSTEM=\fIvalue\fR
 Override storage backend for
@@ -353,6 +354,9 @@ Override storage backend for
 .B convert
 /
 .BR export ).
+The alternative
+.B STORAGE_SYSTEM_OVERRIDE
+takes precedence when both are set.
 .TP
 .B STORAGE_SIZE=\fIvalue\fR
 Override size for
@@ -360,6 +364,9 @@ Override size for
 /
 .B tmpfs
 and the default shared cache tmpfs size.
+The alternative
+.B STORAGE_SIZE_OVERRIDE
+takes precedence when both are set.
 .TP
 .B CCACHE_SHARE_ROOT=\fI/path\fR
 Override shared ccache tmpfs mountpoint (default
