@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   deletion errors.
 - Allocate a private zram device through the kernel hot-add interface instead
   of resetting a device selected by a racy free-device lookup.
+- Report a nonzero chroot exit and retain the extracted tree for recovery.
 
 [Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/2.0.1...HEAD
 

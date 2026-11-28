@@ -161,6 +161,7 @@ for stages selected in subdirectories or by absolute path.
 `download` also refuses to overwrite an existing stage.
 If saving fails, the extracted tree is preserved and its path is shown.
 Recover tmpfs or zram data before unmounting or rebooting.
+A nonzero chroot exit also preserves the tree and reports an error.
 
 ---
 

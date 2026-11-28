@@ -209,7 +209,7 @@ emergency_cleanup() {
 	cache_release || warn "Some shared caches could not be released"
 
 	if [[ "${_preserve_tmp}" -eq 1 && -n "${tmp_folder:-}" ]]; then
-		warn "Save failed — stage preserved at ${tmp_folder}; recover it before unmounting or rebooting"
+		warn "Stage preserved at ${tmp_folder}; recover it before unmounting or rebooting"
 	elif [[ "${_did_tmp}" -eq 1 && -n "${tmp_folder:-}" && -d "${tmp_folder}" ]]; then
 		if mountpoint -q "${tmp_folder}" 2>/dev/null; then
 			umount -Rl "${tmp_folder}" 2>/dev/null || umount -l "${tmp_folder}" 2>/dev/null || true
@@ -1334,7 +1334,10 @@ cmd_use() {
 	prepare_cache
 	unpack_cache
 	mount_system
-	do_chroot
+	if ! do_chroot; then
+		_preserve_tmp=1
+		displayError "Chroot exited unsuccessfully; preserving the extracted stage"
+	fi
 	show_ccache_stats
 	show_sccache_stats
 	stop_sccache_server
@@ -1382,7 +1385,10 @@ cmd_rebase() {
 	prepare_cache
 	unpack_cache
 	mount_system
-	do_chroot
+	if ! do_chroot; then
+		_preserve_tmp=1
+		displayError "Chroot exited unsuccessfully; preserving the extracted stage"
+	fi
 	show_ccache_stats
 	show_sccache_stats
 	stop_sccache_server
@@ -1904,7 +1910,7 @@ do_chroot() {
 
 	if [[ "${USE_CCACHE}" != "YES" && "${USE_SCCACHE:-NO}" != "YES" ]]; then
 		chroot "${tmp_folder}" /bin/bash -i
-		return 0
+		return $?
 	fi
 
 	local -a env_args=()
