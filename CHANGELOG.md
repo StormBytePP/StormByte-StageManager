@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add unattended `update <stage> <portage|apt>` with save-on-success and
+  discard-on-update-failure.
+
+### Changed
+
+- Run `env-update` and source `/etc/profile` on chroot entry, warning and
+  continuing if either fails.
+
 ### Fixed
 
 - Write standard zstd frames instead of pzstd's skippable-frame prefix, so

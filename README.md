@@ -93,7 +93,6 @@ emerge --ask app-misc/pv net-misc/curl \
 StormByte-StageManager download amd64 default
 StormByte-StageManager list
 StormByte-StageManager use 0
-# inside: env-update && . /etc/profile
 # work…
 exit
 # Save changes? [y/N]
@@ -101,6 +100,7 @@ exit
 
 ```bash
 StormByte-StageManager rebase 0 Wesker+base.tzd
+StormByte-StageManager update 0 portage     # unattended; saves on success
 StormByte-StageManager convert 0 xz          # → <stem>.txz next to the original
 StormByte-StageManager export 0 /backup      # → <stem>-YYYYMMDD.txz  (always xz)
 ```
@@ -154,6 +154,7 @@ Ctrl-C deletes the partial; the original stage is untouched.
 |---------|-------|----------------|
 | `list` (`ls`) | no | Index, size, mtime, `[notes]` `[lock]` |
 | `use <sel>` | yes (`sudo -E`) | Extract, binds, chroot, optional save |
+| `update <sel> <portage\|apt>` | yes (`sudo -E`) | Update unattended and save only on success |
 | `rebase <sel> <new>` | yes (`sudo -E`) | `use`, save to `<new>` (codec from its extension) |
 | `convert <sel> <fmt>` | no | Stream or copy next to the original |
 | `export <sel> <dir>` | no | Always xz; `<stem>-YYYYMMDD.txz` in an existing dir |
@@ -170,7 +171,7 @@ Ctrl-C deletes the partial; the original stage is untouched.
 
 \*Needs write access to `TARBALL_FOLDER`, not uid 0.
 
-`STORAGE_SYSTEM` / `STORAGE_SIZE` apply to `use` / `rebase` only.
+`STORAGE_SYSTEM` / `STORAGE_SIZE` apply to `use` / `update` / `rebase` only.
 `use` saves to the selected archive; `convert` writes beside it, including
 for stages selected in subdirectories or by absolute path.
 `rebase` refuses to overwrite an existing destination.
@@ -187,6 +188,16 @@ A nonzero shell exit is reported and still offers to save or discard changes;
 if no answer is possible, the extracted tree is preserved.
 Interruptions and errors after entering the chroot likewise preserve the tree
 until changes are saved or explicitly discarded.
+
+On entering a chroot, `env-update` and `/etc/profile` are run automatically;
+failures are warned about but do not prevent entry or an update. `update`
+executes `emerge --sync`, `emerge -uDN world`, and `emerge --depclean` with
+confirmation disabled for `portage`. For `apt` it runs `apt-get update`,
+`upgrade`, and `autoremove` noninteractively, keeping existing configuration
+files when dpkg cannot select a default. Any failed update step stops the
+sequence, discards stage changes, and returns a nonzero status. Shared FILE
+compiler caches and configured host bind mounts can still be modified on
+failure, as with `use`.
 
 ---
 
@@ -266,7 +277,7 @@ BIND mode is the other exclusive: host directory, no sidecar.
 
 ---
 
-## Storage backends (`use` / `rebase`)
+## Storage backends (`use` / `update` / `rebase`)
 
 | `STORAGE_SYSTEM` | Meaning |
 |------------------|---------|
@@ -286,7 +297,7 @@ BIND mode is the other exclusive: host directory, no sidecar.
 | `NO_COLOR=1` | Disable ANSI colors; redirected output is also uncolored |
 | `SKIP_CACHE=1` | No FILE acquire/pack |
 | `TARBALL_FOLDER=/path` | Override conf |
-| `STORAGE_SYSTEM=` / `STORAGE_SIZE=` | Override backend (`use`/`rebase`) |
+| `STORAGE_SYSTEM=` / `STORAGE_SIZE=` | Override backend (`use`/`update`/`rebase`) |
 | `CCACHE_SHARE_ROOT` / `SCCACHE_SHARE_ROOT` / `CACHE_LOCK_DIR` | FILE workspace |
 | `CCACHE_TMPFS_SIZE` / `SCCACHE_TMPFS_SIZE` | FILE tmpfs size |
 | `SCCACHE_CACHE_SIZE` | Budget inside the chroot (default `20G`) |

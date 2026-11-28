@@ -7,11 +7,12 @@ StormByte-StageManager \- manage Gentoo stage tarballs, chroots, caches and down
 .SH DESCRIPTION
 .B StormByte-StageManager
 manages Gentoo stage3 (and similar) environments stored as compressed tarballs.
-It can list stages, enter a chroot, rebase into a new filename, stream-recompress
-or export stages, delete or rename them, download official stage3 images, and
-attach free-form notes.
+It can list stages, enter a chroot, update unattended, rebase into a new
+filename, stream-recompress or export stages, delete or rename them, download
+official stage3 images, and attach free-form notes.
 .PP
-.B use
+.BR use ,
+.B update
 and
 .B rebase
 need root (mounts and
@@ -51,6 +52,8 @@ do not require root if the invoking user can read and write
 Temporary work for
 .B use
 /
+.B update
+/
 .B rebase
 is performed under a configurable storage backend
 .RB ( folder ,
@@ -87,6 +90,8 @@ mode the sidecar is expanded into a
 .B shared tmpfs
 workspace so several concurrent
 .B use
+/
+.B update
 /
 .B rebase
 sessions can share the same hot cache; the
@@ -132,6 +137,8 @@ or
 .B auto
 (try zram, then tmpfs, then folder). Used by
 .B use
+/
+.B update
 /
 .B rebase
 only.
@@ -269,6 +276,8 @@ each cache type uses a
 workspace so multiple concurrent
 .B use
 /
+.B update
+/
 .B rebase
 instances can share one hot cache.
 .PP
@@ -359,6 +368,8 @@ which takes precedence when both are set).
 .B STORAGE_SYSTEM=\fIvalue\fR
 Override storage backend for
 .B use
+/
+.B update
 /
 .B rebase
 (ignored by
@@ -527,6 +538,11 @@ if needed).
 Lock the stage, extract into temporary storage, apply bind mounts and optional
 caches, enter an interactive chroot, then unmount, clean Portage temporary
 data, optionally save the stage tarball, release shared FILE caches, and unlock.
+.B env-update
+and
+.B /etc/profile
+are run before the interactive prompt; failures are reported but do not block
+the shell.
 .PP
 On exit from the chroot the user is prompted to save
 .B stage
@@ -541,6 +557,26 @@ A nonzero shell exit is reported and still offers to save or discard changes.
 If no answer is possible, the extracted tree is preserved.
 Interruptions and errors after entering the chroot preserve the tree until
 changes are saved or explicitly discarded.
+.SS update
+.TP
+.B update \fI<index|filename> <portage|apt>
+Uses the same stage, mount and cache workflow as
+.B use
+but runs an unattended update and saves the selected archive without asking
+only when every update step succeeds.
+For
+.BR portage ,
+run emerge sync, update the world set with deep and new-use dependencies,
+and depclean, with confirmation disabled.
+For
+.BR apt ,
+run apt-get update, upgrade and autoremove noninteractively. Dpkg chooses
+default configuration actions when possible and otherwise keeps the current
+configuration file.
+If a step fails, the remaining steps are skipped, stage changes are discarded,
+and the command exits nonzero. Shared FILE compiler caches and configured host
+bind mounts may still have been modified.
+Initialization failures are reported but do not block the update.
 .SS rebase
 .TP
 .B rebase \fI<index|filename> <new_file_name>
@@ -664,6 +700,8 @@ as
 .BI . <tarball-basename> .lock
 and prevent concurrent
 .B use
+/
+.B update
 /
 .B rebase
 of the

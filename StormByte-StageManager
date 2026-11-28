@@ -107,7 +107,7 @@ SKIP_CACHE="${SKIP_CACHE:-0}"
 # Identity / constants
 # -----------------------------------------------------------------------------
 readonly SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
-readonly AVAILABLE_COMMANDS=(list use rebase convert export verify delete rename download help notes config status)
+readonly AVAILABLE_COMMANDS=(list use update rebase convert export verify delete rename download help notes config status)
 readonly AVAILABLE_COMPRESSION_FORMATS=(gzip bzip2 xz zstd)
 readonly GENTOO_BASE_URL="https://repo.ifca.es/gentoo-distfiles/releases"
 
@@ -323,7 +323,7 @@ trap 'exit 129' HUP
 # Privileges
 # -----------------------------------------------------------------------------
 
-# @brief Re-exec this script via sudo -E when use/rebase need mounts/chroot.
+# @brief Re-exec this script via sudo -E when a chroot workflow needs root.
 # @note Preserves DRY_RUN FORCE SKIP_CACHE TARBALL_FOLDER via -E.
 #       Does not drop euid inside the chroot. Artifact ownership is restored
 #       with SUDO_UID/SUDO_GID after writes.
@@ -388,6 +388,7 @@ ${_UI_BOLD_WHITE}Usage${_UI_RESET}
 ${_UI_BOLD_WHITE}Commands${_UI_RESET}
 	${_UI_BOLD_GREEN}list${_UI_RESET} (ls)     List stages (index, size, mtime, notes, lock)
 	${_UI_BOLD_GREEN}use${_UI_RESET}           Enter chroot for a stage (index or filename) [root]
+	${_UI_BOLD_GREEN}update${_UI_RESET}        Update a stage without interaction [root]
 	${_UI_BOLD_GREEN}rebase${_UI_RESET}        Use stage, save to a new filename [root]
 	${_UI_BOLD_GREEN}convert${_UI_RESET}       Recompress a stage (stream; copy if same codec)
 	${_UI_BOLD_GREEN}export${_UI_RESET}        Stream to <dir>/<stem>-YYYYMMDD.txz
@@ -504,6 +505,14 @@ help_use() {
 	printf "    even if stage changes are not saved.\n\n"
 }
 
+help_update() {
+	printf "  ${_UI_BOLD_WHITE}Usage${_UI_RESET}\n"
+	printf "    ${_UI_BOLD_GREEN}%s update${_UI_RESET} ${_UI_YELLOW}<index|filename> <portage|apt>${_UI_RESET}\n\n" "${SCRIPT_NAME}"
+	printf "    Update the stage without prompts and save only if every step succeeds.\n"
+	printf "    Requires root (re-execs via sudo -E if needed).\n"
+	printf "    Shared FILE compiler caches may still be saved if the update fails.\n\n"
+}
+
 # @brief help rebase
 help_rebase() {
 	printf "  ${_UI_BOLD_WHITE}Usage${_UI_RESET}\n"
@@ -606,6 +615,7 @@ cmd_help() {
 	case "${topic}" in
 		list)        help_list ;;
 		use)         help_use ;;
+		update)      help_update ;;
 		rebase)      help_rebase ;;
 		convert)     help_convert ;;
 		export)      help_export ;;
@@ -622,7 +632,7 @@ cmd_help() {
 			;;
 		*)
 			usage_error "Unknown help topic: ${topic}" \
-				"${SCRIPT_NAME} help [list|use|rebase|convert|export|verify|delete|rename|download|notes|config|status|compression]"
+				"${SCRIPT_NAME} help [list|use|update|rebase|convert|export|verify|delete|rename|download|notes|config|status|compression]"
 			;;
 	esac
 }
@@ -1490,16 +1500,20 @@ run_chroot_and_choose_save() {
 	done
 }
 
-# @brief use: lock, extract, chroot, optional save. Requires root (sudo -E).
+# @brief use/update: lock, extract, chroot, and save or discard.
 cmd_use() {
-	local save_decision
+	local save_decision update_status=0 update_system="${1:-}"
 	require_root
 	set_and_check_file
 	check_free_space
 	if [[ "${DRY_RUN}" == "1" ]]; then
 		info "Stage" "${tarball}"
 		info "Storage" "${STORAGE_SYSTEM} ${STORAGE_SIZE:-}"
-		log "  [dry-run] would lock, extract, mount, chroot, save, unlock"
+		if [[ -n "${update_system}" ]]; then
+			log "  [dry-run] would update with ${update_system} and save on success"
+		else
+			log "  [dry-run] would lock, extract, mount, chroot, save, unlock"
+		fi
 		return 0
 	fi
 	require_pv
@@ -1517,8 +1531,18 @@ cmd_use() {
 	unpack_cache
 	mount_system
 	_preserve_tmp=1
-	run_chroot_and_choose_save
-	save_decision="${REPLY}"
+	if [[ -n "${update_system}" ]]; then
+		do_chroot "${update_system}" || update_status=$?
+		if (( update_status == 0 )); then
+			save_decision="save"
+		else
+			warn "Update failed with status ${update_status}; stage changes will not be saved"
+			save_decision="discard"
+		fi
+	else
+		run_chroot_and_choose_save
+		save_decision="${REPLY}"
+	fi
 	show_ccache_stats
 	show_sccache_stats
 	stop_sccache_server
@@ -1532,13 +1556,27 @@ cmd_use() {
 	_tree_has_mounts "${tmp_folder}" children \
 		&& displayError "Stage mounts remain; preserving the extracted tree"
 	assert_stage_paths
-	clean_stage
+	if [[ -z "${update_system}" || "${update_status}" -eq 0 ]]; then
+		clean_stage
+	fi
 	save_changes "" "${save_decision}"
 	cache_release || displayError "Could not release shared caches; workspaces were retained"
 	chown_owned_artifacts
 	unmount_temp
 	delete_tmp_folder
 	do_unlock
+	(( update_status == 0 )) || return "${E_RUNTIME}"
+}
+
+cmd_update() {
+	[[ "${#parameters[@]}" -eq 3 ]] || usage_error "Expected a stage and update system" \
+		"${SCRIPT_NAME} update <index|file> <portage|apt>"
+	case "${parameters[2]}" in
+		portage|apt) ;;
+		*) usage_error "Unsupported update system: ${parameters[2]}" \
+			"${SCRIPT_NAME} update <index|file> <portage|apt>" ;;
+	esac
+	cmd_use "${parameters[2]}"
 }
 
 # @brief rebase: same as use, save target is parameters[2] (need not exist).
@@ -2118,15 +2156,16 @@ clean_stage() {
 	run_step "Cleaning history" rm -f -- "${tmp_folder}/root/.bash_history"
 }
 
-# @brief Interactive chroot. Injects CCACHE_* / SCCACHE_* / FEATURES+=ccache in-env only.
+# @brief Enter an interactive chroot, or run an unattended update.
 do_chroot() {
+	local update_system="${1:-}"
 	if [[ "${DRY_RUN}" == "1" ]]; then
 		log "  [dry-run] would enter chroot ${tmp_folder}"
 		return 0
 	fi
 	section "Entering chroot"
 	info "Stage" "${tarball}"
-	info "Reminder" "env-update && . /etc/profile"
+	[[ -n "${update_system}" ]] && info "Update" "${update_system}"
 	if [[ "${USE_CCACHE}" == "YES" ]]; then
 		info "ccache" "CCACHE_DIR=${CCACHE_DIR}  FEATURES+=ccache${CCACHE_CACHE_SIZE:+  maxsize=${CCACHE_CACHE_SIZE}}"
 	fi
@@ -2136,13 +2175,15 @@ do_chroot() {
 	fi
 	printf '\n'
 
-	if [[ "${USE_CCACHE}" != "YES" && "${USE_SCCACHE:-NO}" != "YES" ]]; then
-		chroot "${tmp_folder}" /bin/bash -i
-		return $?
-	fi
-
 	local -a env_args=()
-	local setup=""
+	local setup='
+if ! env-update; then
+	printf "  Warning: env-update failed; continuing\n" >&2
+fi
+if ! . /etc/profile; then
+	printf "  Warning: could not load /etc/profile; continuing\n" >&2
+fi
+'
 	local sccache_size="${SCCACHE_CACHE_SIZE:-20G}"
 
 	if [[ "${USE_CCACHE}" == "YES" ]]; then
@@ -2164,10 +2205,50 @@ do_chroot() {
 fi; '
 	fi
 
-	setup+='exec /bin/bash -i'
-
-	chroot "${tmp_folder}" /usr/bin/env "${env_args[@]}" \
-		/bin/bash -c "${setup}"
+	if [[ -z "${update_system}" ]]; then
+		setup+='if [[ -f ~/.bashrc ]]; then . ~/.bashrc; fi'
+		if (( ${#env_args[@]} )); then
+			chroot "${tmp_folder}" /usr/bin/env "${env_args[@]}" \
+				/bin/bash --rcfile /proc/self/fd/3 -i 3<<< "${setup}"
+		else
+			chroot "${tmp_folder}" /bin/bash --rcfile /proc/self/fd/3 -i 3<<< "${setup}"
+		fi
+	else
+		setup+='
+run_update_step() {
+	local label="$1" status
+	shift
+	printf "  Update: %s\n" "${label}"
+	"$@" && return 0
+	status=$?
+	printf "  Error: %s failed (status %s)\n" "${label}" "${status}" >&2
+	return "${status}"
+}
+'
+		case "${update_system}" in
+			portage)
+				setup+='
+run_update_step "emerge sync" emerge --sync --ask=n &&
+run_update_step "emerge world" emerge --update --deep --newuse --ask=n world &&
+run_update_step "emerge depclean" emerge --depclean --ask=n || exit $?
+'
+				;;
+			apt)
+				env_args+=("DEBIAN_FRONTEND=noninteractive")
+				setup+='
+run_update_step "apt update" apt-get update &&
+run_update_step "apt upgrade" apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade &&
+run_update_step "apt autoremove" apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold autoremove || exit $?
+'
+				;;
+			*) displayError "Unsupported update system: ${update_system}" ;;
+		esac
+		setup="update_complete=0
+trap 'status=\$?; if [[ \${update_complete} != 1 ]]; then (( status != 0 )) || status=1; exit \"\${status}\"; fi' EXIT
+${setup}
+update_complete=1"
+		chroot "${tmp_folder}" /usr/bin/env "${env_args[@]}" /bin/bash -c "${setup}"
+	fi
 }
 
 # -----------------------------------------------------------------------------
@@ -2636,18 +2717,19 @@ main() {
 	case "${command}" in
 		help) cmd_help; exit "${E_OK}" ;;
 		"") display_usage; exit "${E_OK}" ;;
-		list|use|convert|export|verify|delete|rename|rebase|download|notes|config|status) ;;
+		list|use|update|convert|export|verify|delete|rename|rebase|download|notes|config|status) ;;
 		*) display_usage; exit "${E_USAGE}" ;;
 	esac
 	check_vars "${command}"
 	set_output_folder
 	case "${command}" in
-		list|use|convert|export|verify|delete|rename|rebase|notes|status) refresh_file_list ;;
+		list|use|update|convert|export|verify|delete|rename|rebase|notes|status) refresh_file_list ;;
 	esac
 
 	case "${command}" in
 		list)     cmd_list ;;
 		use)      cmd_use ;;
+		update)   cmd_update || exit "$?" ;;
 		convert)  cmd_convert ;;
 		export)   cmd_export ;;
 		verify)   cmd_verify ;;

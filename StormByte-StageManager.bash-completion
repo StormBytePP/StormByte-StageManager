@@ -56,10 +56,10 @@ _StormByte_StageManager() {
 	local cur prev words cword
 	_init_completion || return
 
-	local commands="list ls use rebase convert export verify delete rm rename download help notes config status --version --print-tarball-folder --print-download-profiles"
+	local commands="list ls use update rebase convert export verify delete rm rename download help notes config status --version --print-tarball-folder --print-download-profiles"
 	local compression_formats="gzip bzip2 xz zstd"
 	local arches="i486 i686 amd64 x32"
-	local help_topics="list use rebase convert export verify delete rename download notes config status compression"
+	local help_topics="list use update rebase convert export verify delete rename download notes config status compression"
 	local notes_subcommands="edit delete list"
 
 	local cmd="${words[1]}"
@@ -74,7 +74,7 @@ _StormByte_StageManager() {
 			;;
 		2)
 			case "$cmd" in
-				use|rebase|convert|delete|rename|export|verify)
+				use|update|rebase|convert|delete|rename|export|verify)
 					_sbsm_complete_stage
 					;;
 				notes)
@@ -96,6 +96,9 @@ _StormByte_StageManager() {
 					;;
 				convert)
 					COMPREPLY=( $(compgen -W "$compression_formats" -- "$cur") )
+					;;
+				update)
+					COMPREPLY=( $(compgen -W "portage apt" -- "$cur") )
 					;;
 				export)
 					COMPREPLY=( $(compgen -d -- "$cur") )
