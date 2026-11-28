@@ -155,6 +155,7 @@ deletes the partial; the original stage is untouched.
 | `download <arch> [profile]` | no* | Official stage3 with verified signatures and checksum |
 | `notes list` / `notes <sel> edit\|delete` | no | Sidecar `.notes` |
 | `config` | no | Resolved paths and flags |
+| `status` | no | Stage locks, shared cache holders and filesystem space |
 | `help` / `help <cmd>` / `--version` | no | Built-in text |
 | `--print-tarball-folder` | no | Print the resolved stage folder for scripts and completion |
 

@@ -72,6 +72,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Add `verify` to check archive compression and tar structure without extracting.
+- Add `status` to display stage lock PIDs, shared cache holders and filesystem
+  space; newly created stage locks record their process ID.
 
 [Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/2.0.1...HEAD
 

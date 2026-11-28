@@ -72,7 +72,7 @@ SKIP_CACHE="${SKIP_CACHE:-0}"
 # Identity / constants
 # -----------------------------------------------------------------------------
 readonly SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
-readonly AVAILABLE_COMMANDS=(list use rebase convert export verify delete rename download help notes config)
+readonly AVAILABLE_COMMANDS=(list use rebase convert export verify delete rename download help notes config status)
 readonly AVAILABLE_COMPRESSION_FORMATS=(gzip bzip2 xz zstd)
 readonly GENTOO_BASE_URL="https://repo.ifca.es/gentoo-distfiles/releases"
 
@@ -339,6 +339,7 @@ ${_CLR_BOLD_WHITE}Commands${_CLR_RESET}
 	${_CLR_BOLD_GREEN}download${_CLR_RESET}      Fetch official Gentoo stage3
 	${_CLR_BOLD_GREEN}notes${_CLR_RESET}         edit | delete | list notes
 	${_CLR_BOLD_GREEN}config${_CLR_RESET}        Show resolved configuration
+	${_CLR_BOLD_GREEN}status${_CLR_RESET}        Show locks, caches and available space
 	${_CLR_BOLD_GREEN}help${_CLR_RESET}          Detailed help / compression formats
 
 ${_CLR_BOLD_WHITE}Global environment${_CLR_RESET}
@@ -524,6 +525,12 @@ help_config() {
 	printf "    Prints resolved configuration paths and feature flags.\n\n"
 }
 
+help_status() {
+	printf "  ${_CLR_BOLD_WHITE}Usage${_CLR_RESET}\n"
+	printf "    ${_CLR_BOLD_GREEN}%s status${_CLR_RESET}\n\n" "${SCRIPT_NAME}"
+	printf "    Show stage locks, shared cache holders and filesystem space.\n\n"
+}
+
 # @brief help compression
 help_compression() {
 	printf "  ${_CLR_BOLD_WHITE}Formats${_CLR_RESET}\n"
@@ -551,13 +558,14 @@ cmd_help() {
 		download)    help_download ;;
 		notes)       help_notes ;;
 		config)      help_config ;;
+		status)      help_status ;;
 		compression) help_compression ;;
 		"")
 			display_usage
 			;;
 		*)
 			usage_error "Unknown help topic: ${topic}" \
-				"${SCRIPT_NAME} help [list|use|rebase|convert|export|verify|delete|rename|download|notes|config|compression]"
+				"${SCRIPT_NAME} help [list|use|rebase|convert|export|verify|delete|rename|download|notes|config|status|compression]"
 			;;
 	esac
 }
@@ -941,7 +949,7 @@ check_vars() {
 			fi
 			return 0
 			;;
-		list|verify|delete|rename|download|config) return 0 ;;
+		list|verify|delete|rename|download|config|status) return 0 ;;
 		convert|export)
 			check_compression_levels || displayError "Configuration validation failed"
 			return 0
@@ -1147,6 +1155,7 @@ do_lock() {
 		exit "${E_RUNTIME}"
 	fi
 	_did_lock=1
+	printf 'pid=%s\n' "$$" > "${lockfile}" || displayError "Could not write lock information: ${lockfile}"
 	printOK
 }
 
@@ -2343,6 +2352,41 @@ cmd_config() {
 	printf '\n'
 }
 
+cmd_status() {
+	local path root name holders pid lock_pid found=0
+	section "Storage"
+	df -hP -- "${TARBALL_FOLDER}" || displayError "Could not inspect stage filesystem"
+	printf '\n'
+	section "Stage locks"
+	for path in "${file_list[@]}"; do
+		root="/tmp/.$(basename "${path}").lock"
+		[[ -f "${root}" ]] || continue
+		lock_pid="$(sed -n 's/^pid=//p' "${root}" | head -1)"
+		info "Lock" "${path} (pid=${lock_pid:-unknown})"
+		found=1
+	done
+	[[ "${found}" -eq 1 ]] || info "Locks" "none"
+	printf '\n'
+	section "Shared caches"
+	for name in ccache sccache; do
+		if [[ "${name}" == "ccache" ]]; then root="${CCACHE_SHARE_ROOT}"; else root="${SCCACHE_SHARE_ROOT}"; fi
+		if mountpoint -q "${root}" 2>/dev/null; then
+			info "${name}" "mounted at ${root}"
+		else
+			info "${name}" "not mounted (${root})"
+		fi
+		holders="$(_cache_holders_path "${name}")"
+		if [[ -r "${holders}" ]]; then
+			while IFS= read -r pid; do
+				[[ -n "${pid}" ]] && info "  holder" "${pid}"
+			done < "${holders}"
+		elif [[ -e "${holders}" ]]; then
+			warn "Cannot read ${name} holders: ${holders}"
+		fi
+	done
+	printf '\n'
+}
+
 # -----------------------------------------------------------------------------
 # Main
 # -----------------------------------------------------------------------------
@@ -2372,13 +2416,13 @@ main() {
 	case "${command}" in
 		help) cmd_help; exit "${E_OK}" ;;
 		"") display_usage; exit "${E_OK}" ;;
-		list|use|convert|export|verify|delete|rename|rebase|download|notes|config) ;;
+		list|use|convert|export|verify|delete|rename|rebase|download|notes|config|status) ;;
 		*) display_usage; exit "${E_USAGE}" ;;
 	esac
 	check_vars "${command}"
 	set_output_folder
 	case "${command}" in
-		list|use|convert|export|verify|delete|rename|rebase|notes) refresh_file_list ;;
+		list|use|convert|export|verify|delete|rename|rebase|notes|status) refresh_file_list ;;
 	esac
 
 	case "${command}" in
@@ -2393,6 +2437,7 @@ main() {
 		download) cmd_download ;;
 		notes)    cmd_notes ;;
 		config)   cmd_config ;;
+		status)   cmd_status ;;
 	esac
 	exit "${E_OK}"
 }
