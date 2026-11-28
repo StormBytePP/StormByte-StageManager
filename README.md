@@ -245,7 +245,7 @@ BIND mode is the other exclusive: host directory, no sidecar.
 |------------------|---------|
 | `folder` | Plain directory under `/tmp` |
 | `tmpfs` | RAM, size `STORAGE_SIZE` |
-| `zram` | Compressed RAM + ext2. No free device → tmpfs + warning |
+| `zram` | Compressed RAM + ext2 on a private hot-added device. Allocation failure → tmpfs + warning |
 | `auto` | zram, else tmpfs, else folder |
 
 ---

@@ -57,6 +57,8 @@ is performed under a configurable storage backend
 .BR tmpfs ,
 or
 .BR zram ).
+Zram uses a private kernel hot-added device; allocation failure falls back to
+tmpfs.
 .B convert
 and
 .B export

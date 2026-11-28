@@ -45,6 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Return the documented runtime error status when shared-library errors occur.
 - Respect `DRY_RUN=1` for note editing and deletion and report editor or
   deletion errors.
+- Allocate a private zram device through the kernel hot-add interface instead
+  of resetting a device selected by a racy free-device lookup.
 
 [Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/2.0.1...HEAD
 

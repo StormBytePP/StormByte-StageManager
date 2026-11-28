@@ -228,8 +228,12 @@ emergency_cleanup() {
 			warn "zram still busy — skip reset of ${zram_device}"
 		else
 			sync 2>/dev/null || true
-			echo 1 > "/sys/block/${zram_device}/reset" 2>/dev/null || true
-			_did_zram=0
+			if printf '1\n' > "/sys/block/${zram_device}/reset" \
+				&& printf '%s\n' "${zram_device#zram}" > /sys/class/zram-control/hot_remove; then
+				_did_zram=0
+			else
+				warn "Could not release owned zram device ${zram_device}"
+			fi
 		fi
 	fi
 
@@ -1165,16 +1169,18 @@ mount_folder() { mkdir -p "${tmp_folder}"; }
 # @note Sets _did_zram only when this PID actually holds a device.
 mount_zram() {
 	mkdir -p "${tmp_folder}"
-	zram_device_full="$(zramctl -f 2>/dev/null || true)"
-	zram_device="$(basename "${zram_device_full:-}")"
-	if [[ -z "${zram_device}" ]]; then
-		warn "No free ZRAM device — falling back to tmpfs"
+	local device_id
+	if ! device_id="$(cat /sys/class/zram-control/hot_add 2>/dev/null)" \
+		|| ! [[ "${device_id}" =~ ^[0-9]+$ ]]; then
+		warn "Could not allocate a private ZRAM device — falling back to tmpfs"
 		STORAGE_SYSTEM="tmpfs"
 		mount_tmpfs
 		return 0
 	fi
+	zram_device="zram${device_id}"
+	zram_device_full="/dev/${zram_device}"
 	_did_zram=1
-	run_step "Resetting ZRAM ${zram_device}" write_sysfs 1 "/sys/block/${zram_device}/reset"
+	[[ -b "${zram_device_full}" ]] || displayError "Allocated ZRAM device is unavailable: ${zram_device_full}"
 	if [[ -n "${STORAGE_SYSTEM_ZRAM_COMPRESSION_ALGO:-}" ]]; then
 		run_step "ZRAM compression ${STORAGE_SYSTEM_ZRAM_COMPRESSION_ALGO}" write_sysfs \
 			"${STORAGE_SYSTEM_ZRAM_COMPRESSION_ALGO}" "/sys/block/${zram_device}/comp_algorithm"
@@ -1204,6 +1210,7 @@ unmount_zram() {
 	run_step "Flushing" sync
 	if [[ "${_did_zram}" -eq 1 && -n "${zram_device:-}" ]]; then
 		run_step "Deactivating ${zram_device}" write_sysfs 1 "/sys/block/${zram_device}/reset"
+		run_step "Removing ${zram_device}" write_sysfs "${zram_device#zram}" /sys/class/zram-control/hot_remove
 		_did_zram=0
 	fi
 }
