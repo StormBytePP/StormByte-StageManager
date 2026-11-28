@@ -150,6 +150,19 @@ _umount_path() {
 	umount -Rl "${p}" 2>/dev/null || umount -l "${p}" 2>/dev/null || true
 }
 
+_tree_has_mounts() {
+	local root="${1%/}" mounts path
+	if ! mounts="$(findmnt --kernel --raw --noheadings --output TARGET)"; then
+		warn "Cannot inspect mounts under ${root}"
+		return 0
+	fi
+	while IFS= read -r path; do
+		printf -v path '%b' "${path}"
+		[[ "${path}" == "${root}" || "${path}" == "${root}/"* ]] && return 0
+	done <<< "${mounts}"
+	return 1
+}
+
 # @brief Idempotent EXIT/INT/TERM/HUP handler for this process only.
 emergency_cleanup() {
 	[[ "${_cleanup_done}" -eq 1 ]] && return 0
@@ -195,7 +208,7 @@ emergency_cleanup() {
 		if mountpoint -q "${tmp_folder}" 2>/dev/null; then
 			umount -Rl "${tmp_folder}" 2>/dev/null || umount -l "${tmp_folder}" 2>/dev/null || true
 		fi
-		if mountpoint -q "${tmp_folder}" 2>/dev/null; then
+		if _tree_has_mounts "${tmp_folder}"; then
 			warn "tmp tree still mounted — not removing ${tmp_folder}"
 		else
 			rm -Rf "${tmp_folder}" 2>/dev/null || true
@@ -205,7 +218,7 @@ emergency_cleanup() {
 	fi
 
 	if [[ "${_preserve_tmp}" -ne 1 && "${_did_zram}" -eq 1 && -n "${zram_device:-}" ]]; then
-		if [[ -n "${tmp_folder:-}" ]] && mountpoint -q "${tmp_folder}" 2>/dev/null; then
+		if [[ -n "${tmp_folder:-}" ]] && _tree_has_mounts "${tmp_folder}"; then
 			warn "zram still busy — skip reset of ${zram_device}"
 		else
 			sync 2>/dev/null || true
@@ -1127,9 +1140,9 @@ delete_tmp_folder() {
 	if [[ "${DRY_RUN}" == "1" ]]; then
 		return 0
 	fi
-	if mountpoint -q "${tmp_folder}" 2>/dev/null; then
+	if _tree_has_mounts "${tmp_folder}"; then
 		warn "tmp tree still mounted — not removing ${tmp_folder}"
-		return 0
+		return 1
 	fi
 	run_step "Deleting temporary folder" rm -Rf -- "${tmp_folder}"
 	tmp_folder=""
@@ -1176,7 +1189,9 @@ unmount_zram() {
 	cd "${current_folder}"
 	[[ -z "${tmp_folder:-}" ]] && return 0
 	run_step "Unmounting ZRAM" umount -Rl "${tmp_folder}"
-	run_step "Clearing ZRAM mountpoint data" rm -Rf -- "${tmp_folder}"
+	if _tree_has_mounts "${tmp_folder}"; then
+		displayError "Mounts remain under ${tmp_folder}; refusing to reset ZRAM"
+	fi
 	run_step "Flushing" sync
 	if [[ "${_did_zram}" -eq 1 && -n "${zram_device:-}" ]]; then
 		run_step "Deactivating ${zram_device}" write_sysfs 1 "/sys/block/${zram_device}/reset"

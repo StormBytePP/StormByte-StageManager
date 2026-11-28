@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   permissions, and refuse a destination created concurrently.
 - Execute archive, mount and file operations with argument arrays rather than
   evaluating paths as shell code.
+- Refuse to remove temporary trees or reset zram while any nested mount remains;
+  treat an inability to inspect mounts as unsafe.
 
 [Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/2.0.1...HEAD
 

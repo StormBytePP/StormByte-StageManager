@@ -637,6 +637,8 @@ scratch files, remove the stage lock.
 A directory that is still a mountpoint is
 .B not
 .BR rm \-rf 'd.
+Cleanup also refuses to delete a temporary tree if any nested mount remains
+or the mount table cannot be inspected.
 .B list
 /
 .B help
