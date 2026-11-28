@@ -117,8 +117,8 @@ readonly _SCCACHE_SANDBOX_D="/etc/sandbox.d/80stormbyte-sccache"
 ccache_file="${TARBALL_FOLDER}/ccache.tbz2"
 sccache_file="${TARBALL_FOLDER}/sccache.tbz2"
 
-tar_compress="tar -cpf - . --numeric-owner --acls --xattrs --xattrs-include='*.*'"
-tar_decompress="tar -xpf - --numeric-owner --acls --xattrs"
+tar_compress=(tar -cpf - . --numeric-owner --acls --xattrs '--xattrs-include=*.*')
+tar_decompress=(tar -xpf - --numeric-owner --acls --xattrs)
 
 if [[ -f /usr/bin/pigz ]]; then
 	gzip="pigz -${GZIP_COMPRESSION_LEVEL} -c"
@@ -350,6 +350,22 @@ phase_end() {
 # @brief Abort unless pv is on PATH (extract / stream / download progress).
 require_pv() {
 	require_cmd pv
+}
+
+run_step() {
+	local description="$1"
+	shift
+	printStep "${description}"
+	if "$@"; then
+		printOK
+	else
+		printFail
+		displayError "${description} failed"
+	fi
+}
+
+write_sysfs() {
+	printf '%s\n' "$1" > "$2"
 }
 
 # @brief Warn if free space under a path looks smaller than STORAGE_SIZE (or 5G).
@@ -1082,7 +1098,7 @@ do_unlock() {
 	if [[ "${DRY_RUN}" == "1" ]]; then
 		return 0
 	fi
-	handleCommand "rm -f ${lockfile}" "Removing lockfile"
+	run_step "Removing lockfile" rm -f -- "${lockfile}"
 	_did_lock=0
 }
 
@@ -1115,7 +1131,7 @@ delete_tmp_folder() {
 		warn "tmp tree still mounted — not removing ${tmp_folder}"
 		return 0
 	fi
-	handleCommand "rm -Rf ${tmp_folder}" "Deleting temporary folder"
+	run_step "Deleting temporary folder" rm -Rf -- "${tmp_folder}"
 	tmp_folder=""
 	_did_tmp=0
 }
@@ -1136,20 +1152,20 @@ mount_zram() {
 		return 0
 	fi
 	_did_zram=1
-	handleCommand "echo 1 > /sys/block/${zram_device}/reset" "Resetting ZRAM ${zram_device}"
+	run_step "Resetting ZRAM ${zram_device}" write_sysfs 1 "/sys/block/${zram_device}/reset"
 	if [[ -n "${STORAGE_SYSTEM_ZRAM_COMPRESSION_ALGO:-}" ]]; then
-		handleCommand "printf '%s\n' '${STORAGE_SYSTEM_ZRAM_COMPRESSION_ALGO}' > /sys/block/${zram_device}/comp_algorithm" \
-			"ZRAM compression ${STORAGE_SYSTEM_ZRAM_COMPRESSION_ALGO}"
+		run_step "ZRAM compression ${STORAGE_SYSTEM_ZRAM_COMPRESSION_ALGO}" write_sysfs \
+			"${STORAGE_SYSTEM_ZRAM_COMPRESSION_ALGO}" "/sys/block/${zram_device}/comp_algorithm"
 	fi
-	handleCommand "echo '${STORAGE_SIZE}' > /sys/block/${zram_device}/disksize" "ZRAM size ${STORAGE_SIZE}"
-	handleCommand "mkfs.ext2 -F -q ${zram_device_full}" "Creating ext2 on ZRAM"
-	handleCommand "mount -t ext2 -o noatime,nodiratime,discard ${zram_device_full} '${tmp_folder}'" "Mounting ZRAM"
+	run_step "ZRAM size ${STORAGE_SIZE}" write_sysfs "${STORAGE_SIZE}" "/sys/block/${zram_device}/disksize"
+	run_step "Creating ext2 on ZRAM" mkfs.ext2 -F -q "${zram_device_full}"
+	run_step "Mounting ZRAM" mount -t ext2 -o noatime,nodiratime,discard "${zram_device_full}" "${tmp_folder}"
 }
 
 # @brief Mount tmpfs of STORAGE_SIZE on tmp_folder.
 mount_tmpfs() {
 	mkdir -p "${tmp_folder}"
-	handleCommand "mount -t tmpfs -o size=${STORAGE_SIZE} tmpfs ${tmp_folder}" "Mounting tmpfs"
+	run_step "Mounting tmpfs" mount -t tmpfs -o "size=${STORAGE_SIZE}" tmpfs "${tmp_folder}"
 }
 
 # @brief STORAGE_SYSTEM=folder: just cd back; tree lives in tmp_folder.
@@ -1159,11 +1175,11 @@ unmount_folder() { cd "${current_folder}"; }
 unmount_zram() {
 	cd "${current_folder}"
 	[[ -z "${tmp_folder:-}" ]] && return 0
-	handleCommand "umount -Rl ${tmp_folder}" "Unmounting ZRAM"
-	handleCommand "rm -Rf ${tmp_folder}" "Clearing ZRAM mountpoint data"
-	handleCommand "sync" "Flushing"
+	run_step "Unmounting ZRAM" umount -Rl "${tmp_folder}"
+	run_step "Clearing ZRAM mountpoint data" rm -Rf -- "${tmp_folder}"
+	run_step "Flushing" sync
 	if [[ "${_did_zram}" -eq 1 && -n "${zram_device:-}" ]]; then
-		handleCommand "echo 1 > /sys/block/${zram_device}/reset" "Deactivating ${zram_device}"
+		run_step "Deactivating ${zram_device}" write_sysfs 1 "/sys/block/${zram_device}/reset"
 		_did_zram=0
 	fi
 }
@@ -1171,7 +1187,7 @@ unmount_zram() {
 # @brief Umount the tmpfs on tmp_folder.
 unmount_tmpfs() {
 	cd "${current_folder}"
-	handleCommand "umount -R ${tmp_folder}" "Unmounting tmpfs"
+	run_step "Unmounting tmpfs" umount -R "${tmp_folder}"
 }
 
 # @brief Dispatch mount by STORAGE_SYSTEM. convert/export must not call this.
@@ -1195,7 +1211,7 @@ unmount_temp() {
 # @brief Remount the stage tree read-only before packing (use/rebase/convert-old).
 readonly_temp() {
 	if [[ "${STORAGE_SYSTEM}" != "folder" ]]; then
-		handleCommand "mount -o remount,ro ${tmp_folder}" "Making stage filesystem readonly"
+		run_step "Making stage filesystem readonly" mount -o remount,ro "${tmp_folder}"
 	fi
 }
 
@@ -1207,8 +1223,13 @@ compress_archive() {
 	cd "${tmp_folder}"
 	_partial_path="$(mktemp -- "${output_folder}/.${tarball_output}.compress.XXXXXXXX")" \
 		|| displayError "Could not create temporary archive in ${output_folder}"
-	handleCommandWithOutput "${tar_compress} | pv -s \$(du -sbl ${tmp_folder} | awk '{print \$1}') | ${compress} > ${_partial_path}" \
-		"Compressing to ${tarball_output}"
+	printStep "Compressing to ${tarball_output}"
+	if "${tar_compress[@]}" | pv -s "$(du -sbl -- "${tmp_folder}" | awk '{print $1}')" | ${compress} > "${_partial_path}"; then
+		printOK
+	else
+		printFail
+		displayError "Compression failed"
+	fi
 	chmod --reference="${tarball_filename_fullpath}" "${_partial_path}" \
 		|| displayError "Could not set archive permissions"
 	if [[ "${_save_new}" -eq 1 ]]; then
@@ -1389,7 +1410,7 @@ mount_pkg() {
 	mkdir -p "${tmp_folder}${PKG_DIR}"
 	touch "${tmp_folder}${PKG_DIR}/.keep"
 	if [[ "${USE_PKG_BIND}" == "YES" ]]; then
-		handleCommand "mount --bind ${PKG_DIR} ${tmp_folder}${PKG_DIR}" "Mounting PKG"
+		run_step "Mounting PKG" mount --bind "${PKG_DIR}" "${tmp_folder}${PKG_DIR}"
 	fi
 }
 
@@ -1398,7 +1419,7 @@ mount_distfiles() {
 	mkdir -p "${tmp_folder}${DISTFILES_DIR}"
 	touch "${tmp_folder}${DISTFILES_DIR}/.keep"
 	if [[ "${USE_DISTFILES_BIND}" == "YES" ]]; then
-		handleCommand "mount --bind ${DISTFILES_DIR} ${tmp_folder}${DISTFILES_DIR}" "Mounting distfiles"
+		run_step "Mounting distfiles" mount --bind "${DISTFILES_DIR}" "${tmp_folder}${DISTFILES_DIR}"
 	fi
 }
 
@@ -1407,7 +1428,7 @@ mount_repos() {
 	mkdir -p "${tmp_folder}${REPOS_DIR}"
 	touch "${tmp_folder}${REPOS_DIR}/.keep"
 	if [[ "${USE_REPOS_BIND}" == "YES" ]]; then
-		handleCommand "mount --bind ${REPOS_DIR} ${tmp_folder}${REPOS_DIR}" "Mounting repos"
+		run_step "Mounting repos" mount --bind "${REPOS_DIR}" "${tmp_folder}${REPOS_DIR}"
 	fi
 }
 
@@ -1418,7 +1439,7 @@ mount_gentoo_patches() {
 			displayWarning "/etc/portage/patches missing on host — skip"
 		else
 			mkdir -p "${tmp_folder}/etc/portage/patches"
-			handleCommand "mount --bind /etc/portage/patches ${tmp_folder}/etc/portage/patches" "Mounting patches"
+			run_step "Mounting patches" mount --bind /etc/portage/patches "${tmp_folder}/etc/portage/patches"
 		fi
 	fi
 }
@@ -1432,26 +1453,26 @@ mount_extra_bind_mounts() {
 	for mount_path in "${extra_mounts[@]}"; do
 		[[ -z "${mount_path}" ]] && continue
 		mkdir -p "${tmp_folder}${mount_path}"
-		handleCommand "mount --bind ${mount_path} ${tmp_folder}${mount_path}" "Extra bind ${mount_path}"
+		run_step "Extra bind ${mount_path}" mount --bind "${mount_path}" "${tmp_folder}${mount_path}"
 	done
 }
 
 # @brief Undo mount_pkg.
 unmount_pkg() {
 	cd "${current_folder}"
-	[[ "${USE_PKG_BIND}" == "YES" ]] && handleCommand "umount ${tmp_folder}${PKG_DIR}" "Unmounting PKG"
+	[[ "${USE_PKG_BIND}" == "YES" ]] && run_step "Unmounting PKG" umount "${tmp_folder}${PKG_DIR}"
 }
 
 # @brief Undo mount_distfiles.
 unmount_distfiles() {
 	cd "${current_folder}"
-	[[ "${USE_DISTFILES_BIND}" == "YES" ]] && handleCommand "umount ${tmp_folder}${DISTFILES_DIR}" "Unmounting distfiles"
+	[[ "${USE_DISTFILES_BIND}" == "YES" ]] && run_step "Unmounting distfiles" umount "${tmp_folder}${DISTFILES_DIR}"
 }
 
 # @brief Undo mount_repos.
 unmount_repos() {
 	cd "${current_folder}"
-	[[ "${USE_REPOS_BIND}" == "YES" ]] && handleCommand "umount ${tmp_folder}${REPOS_DIR}" "Unmounting repos"
+	[[ "${USE_REPOS_BIND}" == "YES" ]] && run_step "Unmounting repos" umount "${tmp_folder}${REPOS_DIR}"
 }
 
 # @brief Undo mount_gentoo_patches if that path is still a mountpoint.
@@ -1460,7 +1481,7 @@ unmount_gentoo_patches() {
 	if [[ "${USE_GENTOO_PATCHES_BIND}" == "YES" ]] \
 		&& [[ -d "${tmp_folder}/etc/portage/patches" ]] \
 		&& mountpoint -q "${tmp_folder}/etc/portage/patches"; then
-		handleCommand "umount ${tmp_folder}/etc/portage/patches" "Unmounting patches"
+		run_step "Unmounting patches" umount "${tmp_folder}/etc/portage/patches"
 	fi
 }
 
@@ -1474,7 +1495,7 @@ unmount_extra_bind_mounts() {
 	for mount_path in "${extra_mounts[@]}"; do
 		[[ -z "${mount_path}" ]] && continue
 		if mountpoint -q "${tmp_folder}${mount_path}" 2>/dev/null; then
-			handleCommand "umount ${tmp_folder}${mount_path}" "Unmounting extra ${mount_path}"
+			run_step "Unmounting extra ${mount_path}" umount "${tmp_folder}${mount_path}"
 		fi
 	done
 }
@@ -1529,13 +1550,12 @@ cache_file_acquire_one() {
 	if [[ "${live}" -eq 0 ]]; then
 		mkdir -p "${root}"
 		if ! mountpoint -q "${root}" 2>/dev/null; then
-			handleCommand "mount -t tmpfs -o size=${sz} tmpfs ${root}" \
-				"Shared ${name} tmpfs at ${root} (${sz})"
+			run_step "Shared ${name} tmpfs at ${root} (${sz})" mount -t tmpfs -o "size=${sz}" tmpfs "${root}"
 		fi
 		if [[ -f "${tbz2}" ]]; then
 			find "${root}" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
 			printf "  ${_CLR_BOLD_CYAN}◆${_CLR_RESET} ${_CLR_WHITE}Unpacking %s into shared workspace${_CLR_RESET} ${_CLR_DIM}…${_CLR_RESET}\n" "${name}"
-			if ( cd "${root}" && pv "${tbz2}" | bzip2 -d -c | ${tar_decompress} ); then
+			if ( cd "${root}" && pv "${tbz2}" | bzip2 -d -c | "${tar_decompress[@]}" ); then
 				printf "  ${_CLR_BOLD_GREEN}✓ OK${_CLR_RESET}\n"
 			else
 				printf "  ${_CLR_BOLD_RED}✗ FAIL${_CLR_RESET}\n"
@@ -1554,7 +1574,7 @@ cache_file_acquire_one() {
 	exec 9>&-
 
 	mkdir -p "${stage_mp}"
-	handleCommand "mount --bind ${root} ${stage_mp}" "Binding shared ${name} → stage"
+	run_step "Binding shared ${name} → stage" mount --bind "${root}" "${stage_mp}"
 
 	case "${name}" in
 		ccache)  _ccache_holder=1 ;;
@@ -1599,7 +1619,7 @@ cache_file_release_one() {
 			_partial_path="${partial}"
 			printf "  ${_CLR_BOLD_CYAN}◆${_CLR_RESET} ${_CLR_WHITE}Packing shared %s → %s${_CLR_RESET} ${_CLR_DIM}…${_CLR_RESET}\n" \
 				"${name}" "$(basename "${tbz2}")"
-			if ( cd "${root}" && ${tar_compress} \
+			if ( cd "${root}" && "${tar_compress[@]}" \
 				| pv -s "$(du -sbl . | awk '{print $1}')" \
 				| bzip2 -c > "${partial}" ); then
 				mv -f "${partial}" "${tbz2}"
@@ -1684,7 +1704,7 @@ prepare_cache() {
 		mkdir -p "${tmp_folder}${CCACHE_DIR}"
 		touch "${tmp_folder}${CCACHE_DIR}/.keep"
 		if [[ "${USE_CCACHE_BIND}" == "YES" ]]; then
-			handleCommand "mount --bind ${CCACHE_DIR} ${tmp_folder}${CCACHE_DIR}" "Mounting ccache (host bind)"
+			run_step "Mounting ccache (host bind)" mount --bind "${CCACHE_DIR}" "${tmp_folder}${CCACHE_DIR}"
 		elif [[ "${USE_CCACHE_FILE}" == "YES" ]]; then
 			cache_file_acquire_one "ccache" "${CCACHE_SHARE_ROOT}" "${ccache_file}" \
 				"${CCACHE_TMPFS_SIZE}" "${tmp_folder}${CCACHE_DIR}"
@@ -1696,7 +1716,7 @@ prepare_cache() {
 		mkdir -p "${tmp_folder}${SCCACHE_DIR}"
 		touch "${tmp_folder}${SCCACHE_DIR}/.keep"
 		if [[ "${USE_SCCACHE_BIND}" == "YES" ]]; then
-			handleCommand "mount --bind ${SCCACHE_DIR} ${tmp_folder}${SCCACHE_DIR}" "Mounting sccache (host bind)"
+			run_step "Mounting sccache (host bind)" mount --bind "${SCCACHE_DIR}" "${tmp_folder}${SCCACHE_DIR}"
 		elif [[ "${USE_SCCACHE_FILE}" == "YES" ]]; then
 			cache_file_acquire_one "sccache" "${SCCACHE_SHARE_ROOT}" "${sccache_file}" \
 				"${SCCACHE_TMPFS_SIZE}" "${tmp_folder}${SCCACHE_DIR}"
@@ -1712,27 +1732,33 @@ unprepare_cache() {
 	cd "${current_folder}" 2>/dev/null || true
 	if [[ "${USE_CCACHE}" == "YES" ]]; then
 		if mountpoint -q "${tmp_folder}${CCACHE_DIR}" 2>/dev/null; then
-			handleCommand "umount ${tmp_folder}${CCACHE_DIR}" "Unmounting ccache from stage" || true
+			run_step "Unmounting ccache from stage" umount "${tmp_folder}${CCACHE_DIR}"
 		fi
 	fi
 	if [[ "${USE_SCCACHE:-NO}" == "YES" ]]; then
 		if mountpoint -q "${tmp_folder}${SCCACHE_DIR}" 2>/dev/null; then
-			handleCommand "umount ${tmp_folder}${SCCACHE_DIR}" "Unmounting sccache from stage" || true
+			run_step "Unmounting sccache from stage" umount "${tmp_folder}${SCCACHE_DIR}"
 		fi
 	fi
 }
 
 # @brief Mount /proc /dev /sys /run into the stage tree.
 mount_system() {
-	handleCommand "mount -t proc /proc ${tmp_folder}/proc && mount --rbind /dev ${tmp_folder}/dev && mount --make-rslave ${tmp_folder}/dev && mount --rbind /sys ${tmp_folder}/sys && mount --make-rslave ${tmp_folder}/sys && mount --rbind /run ${tmp_folder}/run && mount --make-rslave ${tmp_folder}/run" \
-		"Mounting system structures"
+	local path
+	run_step "Mounting /proc" mount -t proc /proc "${tmp_folder}/proc"
+	for path in dev sys run; do
+		run_step "Mounting /${path}" mount --rbind "/${path}" "${tmp_folder}/${path}"
+		run_step "Setting /${path} propagation" mount --make-rslave "${tmp_folder}/${path}"
+	done
 }
 
 # @brief Unmount system structures (lazy on /run).
 unmount_system() {
 	cd "${current_folder}"
-	handleCommand "umount -Rl ${tmp_folder}/proc && umount -Rl ${tmp_folder}/dev && umount -Rl ${tmp_folder}/sys && umount -l ${tmp_folder}/run" \
-		"Unmounting system structures"
+	local path
+	for path in proc dev sys run; do
+		run_step "Unmounting /${path}" umount -Rl "${tmp_folder}/${path}"
+	done
 }
 
 # -----------------------------------------------------------------------------
@@ -1743,8 +1769,13 @@ unmount_system() {
 extract_archive() {
 	phase_start
 	cd "${tmp_folder}"
-	handleCommandWithOutput "pv ${tarball_filename_fullpath} | ${extract} | ${tar_decompress}" \
-		"Extracting ${tarball}"
+	printStep "Extracting ${tarball}"
+	if pv "${tarball_filename_fullpath}" | ${extract} | "${tar_decompress[@]}"; then
+		printOK
+	else
+		printFail
+		displayError "Extraction failed: ${tarball}"
+	fi
 	phase_end "Extract"
 }
 
@@ -1765,8 +1796,14 @@ stop_sccache_server() {
 	[[ "${USE_SCCACHE:-NO}" == "YES" ]] || return 0
 	[[ -n "${tmp_folder:-}" && -x "${tmp_folder}/usr/bin/sccache" ]] || return 0
 
-	handleCommand "chroot \"${tmp_folder}\" /usr/bin/env SCCACHE_DIR=\"${SCCACHE_DIR}\" su - portage -s /bin/bash -c '/usr/bin/sccache --stop-server' || chroot \"${tmp_folder}\" /usr/bin/env SCCACHE_DIR=\"${SCCACHE_DIR}\" /usr/bin/sccache --stop-server || true" \
-		"Stopping sccache server" || true
+	printStep "Stopping sccache server"
+	if chroot "${tmp_folder}" /usr/bin/env "SCCACHE_DIR=${SCCACHE_DIR}" su - portage -s /bin/bash -c '/usr/bin/sccache --stop-server' \
+		|| chroot "${tmp_folder}" /usr/bin/env "SCCACHE_DIR=${SCCACHE_DIR}" /usr/bin/sccache --stop-server; then
+		printOK
+	else
+		printFail
+		warn "Could not stop sccache server"
+	fi
 }
 
 # @brief Print ccache -s from inside the stage when the binary exists.
@@ -1796,12 +1833,12 @@ show_sccache_stats() {
 # @brief Wipe Portage temp/logs/history and stage-local pkg/distfiles copies.
 clean_stage() {
 	remove_sccache_sandbox
-	handleCommand "rm -Rf ${tmp_folder}/tmp/* ${tmp_folder}/var/tmp/portage" "Cleaning portage temp"
+	run_step "Cleaning portage temp" rm -Rf -- "${tmp_folder}/tmp/"* "${tmp_folder}/var/tmp/portage"
 	printStep "Cleaning package and distfile caches"
 	rm -Rf "${tmp_folder}${PKG_DIR}/"* "${tmp_folder}${DISTFILES_DIR}/"* > /dev/null 2>&1 || true
 	printOK
-	handleCommand "find ${tmp_folder}/var/log -type f -exec rm -f {} \; && find ${tmp_folder}/var/tmp -type f -exec rm -f {} \;" "Cleaning logs" || true
-	handleCommand "rm -f ${tmp_folder}/root/.bash_history" "Cleaning history" || true
+	run_step "Cleaning logs" find "${tmp_folder}/var/log" "${tmp_folder}/var/tmp" -type f -exec rm -f -- {} +
+	run_step "Cleaning history" rm -f -- "${tmp_folder}/root/.bash_history"
 }
 
 # @brief Interactive chroot. Injects CCACHE_* / SCCACHE_* / FEATURES+=ccache in-env only.
@@ -2001,7 +2038,7 @@ cmd_delete() {
 	fi
 	confirm_yes "Delete ${tarball}?" || { printf "  ${_CLR_DIM}Aborted.${_CLR_RESET}\n"; exit "${E_OK}"; }
 	do_lock
-	handleCommand "rm -f '${tarball_filename_fullpath}'" "Deleting ${tarball}"
+	run_step "Deleting ${tarball}" rm -f -- "${tarball_filename_fullpath}"
 	rm -f "${tarball_filename_fullpath}.notes" 2>/dev/null || true
 	do_unlock
 }
@@ -2019,8 +2056,7 @@ cmd_rename() {
 		return 0
 	fi
 	do_lock
-	handleCommand "mv '${tarball_filename_fullpath}' '${TARBALL_FOLDER}/${new_filename}'" \
-		"Renaming ${tarball} → ${new_filename}"
+	run_step "Renaming ${tarball} → ${new_filename}" mv -- "${tarball_filename_fullpath}" "${TARBALL_FOLDER}/${new_filename}"
 	if [[ -f "${tarball_filename_fullpath}.notes" ]]; then
 		mv "${tarball_filename_fullpath}.notes" "${TARBALL_FOLDER}/${new_filename}.notes" 2>/dev/null || true
 	fi
@@ -2101,8 +2137,7 @@ cmd_download() {
 		printSkip "DIGESTS not available"
 	fi
 
-	handleCommand "mv '${tmp_folder}/${stage_basename}' '${TARBALL_FOLDER}/${stage_basename}'" \
-		"Installing stage into ${TARBALL_FOLDER}"
+	run_step "Installing stage into ${TARBALL_FOLDER}" mv -- "${tmp_folder}/${stage_basename}" "${TARBALL_FOLDER}/${stage_basename}"
 	_partial_path=""
 	remember_artifact "${TARBALL_FOLDER}/${stage_basename}"
 	delete_tmp_folder
