@@ -14,7 +14,7 @@ set -o pipefail
 # -----------------------------------------------------------------------------
 # Version requirements
 # -----------------------------------------------------------------------------
-readonly STORMBYTE_STAGEMANAGER_VERSION="2.0.0"
+readonly STORMBYTE_STAGEMANAGER_VERSION="3.0.0"
 readonly REQUIRE_STORMBYTE_FUNCTIONS="1.3.0"
 
 # Exit codes

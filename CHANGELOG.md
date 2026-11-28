@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+[Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/3.0.0...HEAD
+
+## [3.0.0] - 2026-11-28
+
 ### Fixed
 
 - Preserve environment overrides across configuration loading; explicit
@@ -91,7 +95,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `status` to display stage lock PIDs, shared cache holders and filesystem
   space; newly created stage locks record their process ID.
 
-[Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/2.0.1...HEAD
+[3.0.0]: https://github.com/StormBytePP/StormByte-StageManager/compare/2.0.1...3.0.0
 
 ## [2.0.1] - 2026-09-16
 

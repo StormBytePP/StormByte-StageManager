@@ -1,4 +1,4 @@
-# Bash completion for StormByte-StageManager 2.0.0
+# Bash completion for StormByte-StageManager 3.0.0
 # Install to: /usr/share/bash-completion/completions/StormByte-StageManager
 
 _sbsm_tarball_folder() {
