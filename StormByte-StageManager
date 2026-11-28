@@ -218,10 +218,6 @@ emergency_cleanup() {
 		rm -f "${_partial_path}" 2>/dev/null || true
 		_partial_path=""
 	fi
-	if [[ -n "${output_folder:-}" && -n "${tarball_output:-}" ]]; then
-		rm -f "${output_folder}/.${tarball_output}.compress" 2>/dev/null || true
-	fi
-
 	if [[ "${_did_lock}" -eq 1 && -n "${lockfile:-}" && -f "${lockfile}" ]]; then
 		rm -f "${lockfile}" 2>/dev/null || true
 		_did_lock=0
@@ -1214,7 +1210,8 @@ readonly_temp() {
 compress_archive() {
 	phase_start
 	cd "${tmp_folder}"
-	_partial_path="${output_folder}/.${tarball_output}.compress"
+	_partial_path="$(mktemp -- "${output_folder}/.${tarball_output}.compress.XXXXXXXX")" \
+		|| displayError "Could not create temporary archive in ${output_folder}"
 	handleCommandWithOutput "${tar_compress} | pv -s \$(du -sbl ${tmp_folder} | awk '{print \$1}') | ${compress} > ${_partial_path}" \
 		"Compressing to ${tarball_output}"
 	if [[ "${_save_new}" -eq 1 ]]; then

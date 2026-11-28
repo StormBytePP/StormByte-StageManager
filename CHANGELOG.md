@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the new archive without overwriting a destination created concurrently.
 - Fail archive and cache packing when files cannot be read instead of silently
   accepting an incomplete archive.
+- Give each stage save its own temporary archive and only clean up temporaries
+  created by the current process.
 
 [Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/2.0.1...HEAD
 
