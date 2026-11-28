@@ -103,6 +103,7 @@ _phase_t0=0
 _cache_released=0
 _ccache_holder=0
 _sccache_holder=0
+_did_sccache_sandbox=0
 _did_lock=0
 _did_tmp=0
 _did_zram=0
@@ -1730,16 +1731,23 @@ install_sccache_sandbox() {
 	[[ -n "${tmp_folder:-}" && -n "${SCCACHE_DIR:-}" ]] || return 0
 
 	mkdir -p "${tmp_folder}/etc/sandbox.d"
+	[[ ! -e "${tmp_folder}${_SCCACHE_SANDBOX_D}" && ! -L "${tmp_folder}${_SCCACHE_SANDBOX_D}" ]] \
+		|| displayError "Stage already contains ${_SCCACHE_SANDBOX_D}; refusing to replace it"
 	printf '# StormByte-StageManager ephemeral — removed before pack\nSANDBOX_WRITE="%s/"\n' \
-		"${SCCACHE_DIR%/}" > "${tmp_folder}${_SCCACHE_SANDBOX_D}"
-	chmod 644 "${tmp_folder}${_SCCACHE_SANDBOX_D}"
+		"${SCCACHE_DIR%/}" > "${tmp_folder}${_SCCACHE_SANDBOX_D}" \
+		|| displayError "Could not create temporary sccache sandbox configuration"
+	_did_sccache_sandbox=1
+	chmod 644 "${tmp_folder}${_SCCACHE_SANDBOX_D}" \
+		|| displayError "Could not set sccache sandbox permissions"
 	info "sccache" "sandbox write grant ${_SCCACHE_SANDBOX_D} → ${SCCACHE_DIR}/"
 }
 
 # @brief Remove the ephemeral sandbox.d file so it is not saved in the tarball.
 remove_sccache_sandbox() {
-	[[ -n "${tmp_folder:-}" ]] || return 0
-	rm -f "${tmp_folder}${_SCCACHE_SANDBOX_D}"
+	[[ -n "${tmp_folder:-}" && "${_did_sccache_sandbox}" -eq 1 ]] || return 0
+	rm -f -- "${tmp_folder}${_SCCACHE_SANDBOX_D}" \
+		|| displayError "Could not remove temporary sccache sandbox configuration"
+	_did_sccache_sandbox=0
 }
 
 # @brief BIND and/or FILE acquire for ccache/sccache inside the stage tree.

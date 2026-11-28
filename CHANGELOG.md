@@ -48,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Allocate a private zram device through the kernel hot-add interface instead
   of resetting a device selected by a racy free-device lookup.
 - Report a nonzero chroot exit and retain the extracted tree for recovery.
+- Never overwrite or remove a pre-existing sccache sandbox configuration in a
+  stage; remove only the temporary configuration created by this run.
 
 [Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/2.0.1...HEAD
 
