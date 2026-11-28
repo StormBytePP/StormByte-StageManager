@@ -730,7 +730,7 @@ check_file_copy() {
 #       To be moved to functions.sh once the codec table lives there.
 recompress_stage() {
 	local src="$1" dest="$2" dest_fmt="$3"
-	local src_fmt dest_dir dest_base partial
+	local src_fmt dest_dir dest_base partial label
 	src_fmt="$(format_from_extension "${tarball_extension}")" \
 		|| displayError "Unknown source format: ${tarball_extension}"
 	dest_dir="$(dirname "${dest}")"
@@ -741,7 +741,7 @@ recompress_stage() {
 		info "Convert" "source and destination are the same file — nothing to do"
 		return 0
 	fi
-	if [[ -e "${dest}" ]]; then
+	if [[ -e "${dest}" || -L "${dest}" ]]; then
 		displayError "Target ${dest_base} already exists"
 	fi
 
@@ -754,44 +754,39 @@ recompress_stage() {
 		return 0
 	fi
 
-	partial="${dest_dir}/.${dest_base}.partial"
+	partial="$(mktemp -- "${dest_dir}/.${dest_base}.partial.XXXXXXXX")" \
+		|| displayError "Could not create temporary archive in ${dest_dir}"
 	_partial_path="${partial}"
-	rm -f "${partial}"
 
 	phase_start
 	if [[ "${src_fmt}" == "${dest_fmt}" ]]; then
 		printf "  ${_CLR_BOLD_CYAN}◆${_CLR_RESET} ${_CLR_WHITE}Copying %s${_CLR_RESET} ${_CLR_DIM}…${_CLR_RESET}\n" "${dest_base}"
-		if cp --reflink=auto -f "${src}" "${partial}" 2>/dev/null || cp -f "${src}" "${partial}"; then
-			mv -f "${partial}" "${dest}"
-			_partial_path=""
-			remember_artifact "${dest}"
-			phase_end "Copy"
-			return 0
-		fi
-		displayError "Copy failed: ${src} → ${dest}"
-	fi
+		cp --reflink=auto -f -- "${src}" "${partial}" \
+			|| displayError "Copy failed: ${src} → ${dest}"
+		label="Copy"
+	else
+		set_decompression "${tarball_extension}"
+		case "${dest_fmt}" in
+			gzip)  compress="${gzip}" ;;
+			bzip2) compress="${bzip2}" ;;
+			xz)    compress="${xz}" ;;
+			zstd)  compress="${zstd}" ;;
+			*) displayError "Unknown destination format: ${dest_fmt}" ;;
+		esac
 
-	set_decompression "${tarball_extension}"
-	case "${dest_fmt}" in
-		gzip)  compress="${gzip}" ;;
-		bzip2) compress="${bzip2}" ;;
-		xz)    compress="${xz}" ;;
-		zstd)  compress="${zstd}" ;;
-		*) displayError "Unknown destination format: ${dest_fmt}" ;;
-	esac
-
-	printf "  ${_CLR_BOLD_CYAN}◆${_CLR_RESET} ${_CLR_WHITE}Streaming %s → %s${_CLR_RESET} ${_CLR_DIM}…${_CLR_RESET}\n" \
-		"${src_fmt}" "${dest_fmt}"
-	if pv "${src}" | ${extract} | ${compress} > "${partial}"; then
-		mv -f "${partial}" "${dest}"
-		_partial_path=""
-		remember_artifact "${dest}"
-		phase_end "Stream"
-		return 0
+		printf "  ${_CLR_BOLD_CYAN}◆${_CLR_RESET} ${_CLR_WHITE}Streaming %s → %s${_CLR_RESET} ${_CLR_DIM}…${_CLR_RESET}\n" \
+			"${src_fmt}" "${dest_fmt}"
+		pv "${src}" | ${extract} | ${compress} > "${partial}" \
+			|| displayError "Stream recompress failed"
+		label="Stream"
 	fi
-	rm -f "${partial}"
+	chmod --reference="${src}" "${partial}" || displayError "Could not set archive permissions"
+	ln -T -- "${partial}" "${dest}" \
+		|| displayError "Could not install archive (destination may already exist): ${dest}"
+	rm -- "${partial}" || displayError "Could not remove temporary archive: ${partial}"
 	_partial_path=""
-	displayError "Stream recompress failed"
+	remember_artifact "${dest}"
+	phase_end "${label}"
 }
 
 # -----------------------------------------------------------------------------
@@ -1214,6 +1209,8 @@ compress_archive() {
 		|| displayError "Could not create temporary archive in ${output_folder}"
 	handleCommandWithOutput "${tar_compress} | pv -s \$(du -sbl ${tmp_folder} | awk '{print \$1}') | ${compress} > ${_partial_path}" \
 		"Compressing to ${tarball_output}"
+	chmod --reference="${tarball_filename_fullpath}" "${_partial_path}" \
+		|| displayError "Could not set archive permissions"
 	if [[ "${_save_new}" -eq 1 ]]; then
 		ln -T -- "${_partial_path}" "${output_folder}/${tarball_output}" \
 			|| displayError "Could not install new stage (destination may already exist): ${output_folder}/${tarball_output}"

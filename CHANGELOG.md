@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   accepting an incomplete archive.
 - Give each stage save its own temporary archive and only clean up temporaries
   created by the current process.
+- Make conversion and export temporary files unique, preserve archive
+  permissions, and refuse a destination created concurrently.
 
 [Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/2.0.1...HEAD
 
