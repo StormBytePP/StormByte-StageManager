@@ -169,16 +169,46 @@ _umount_path() {
 }
 
 _tree_has_mounts() {
-	local root="${1%/}" mounts path
+	local root="${1%/}" mode="${2:-all}" mounts path
 	if ! mounts="$(findmnt --kernel --raw --noheadings --output TARGET)"; then
 		warn "Cannot inspect mounts under ${root}"
 		return 0
 	fi
 	while IFS= read -r path; do
 		printf -v path '%b' "${path}"
-		[[ "${path}" == "${root}" || "${path}" == "${root}/"* ]] && return 0
+		[[ ( "${mode}" != "children" && "${path}" == "${root}" ) || "${path}" == "${root}/"* ]] && return 0
 	done <<< "${mounts}"
 	return 1
+}
+
+assert_stage_path() {
+	local path="$1" root resolved
+	root="$(realpath -e -- "${tmp_folder}")" || displayError "Could not resolve stage root: ${tmp_folder}"
+	resolved="$(realpath -m -- "${tmp_folder}${path}")" || displayError "Could not resolve stage path: ${path}"
+	[[ "${resolved}" == "${root}/"* ]] \
+		|| displayError "Stage path escapes its root or refers to the root itself: ${path}"
+}
+
+assert_stage_paths() {
+	local path
+	for path in "${PKG_DIR}" "${DISTFILES_DIR}" "${REPOS_DIR}" \
+		/proc /dev /sys /run /tmp /var/tmp /var/log /root/.bash_history; do
+		assert_stage_path "${path}"
+	done
+	[[ "${USE_CCACHE}" == "YES" ]] && assert_stage_path "${CCACHE_DIR}"
+	if [[ "${USE_SCCACHE:-NO}" == "YES" ]]; then
+		assert_stage_path "${SCCACHE_DIR}"
+		assert_stage_path /etc/sandbox.d
+	fi
+	[[ "${USE_GENTOO_PATCHES_BIND}" == "YES" ]] && assert_stage_path /etc/portage/patches
+	if [[ -n "${EXTRA_BIND_MOUNT:-}" ]]; then
+		local -a paths
+		IFS=';' read -ra paths <<< "${EXTRA_BIND_MOUNT}"
+		for path in "${paths[@]}"; do
+			[[ -n "${path}" ]] && assert_stage_path "${path}"
+		done
+	fi
+	return 0
 }
 
 # @brief Idempotent EXIT/INT/TERM/HUP handler for this process only.
@@ -1376,6 +1406,7 @@ cmd_use() {
 	create_tmp_folder
 	mount_temp
 	extract_archive
+	assert_stage_paths
 	mount_pkg
 	mount_distfiles
 	mount_repos
@@ -1398,6 +1429,9 @@ cmd_use() {
 	unmount_repos
 	unmount_distfiles
 	unmount_pkg
+	_tree_has_mounts "${tmp_folder}" children \
+		&& displayError "Stage mounts remain; preserving the extracted tree"
+	assert_stage_paths
 	clean_stage
 	save_changes
 	cache_release || displayError "Could not release shared caches; workspaces were retained"
@@ -1428,6 +1462,7 @@ cmd_rebase() {
 	create_tmp_folder
 	mount_temp
 	extract_archive
+	assert_stage_paths
 	mount_pkg
 	mount_distfiles
 	mount_repos
@@ -1450,6 +1485,9 @@ cmd_rebase() {
 	unmount_repos
 	unmount_distfiles
 	unmount_pkg
+	_tree_has_mounts "${tmp_folder}" children \
+		&& displayError "Stage mounts remain; preserving the extracted tree"
+	assert_stage_paths
 	clean_stage
 	save_changes "${destination}"
 	cache_release || displayError "Could not release shared caches; workspaces were retained"

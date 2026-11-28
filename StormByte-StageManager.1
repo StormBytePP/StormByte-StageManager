@@ -671,6 +671,8 @@ A directory that is still a mountpoint is
 .BR rm \-rf 'd.
 Cleanup also refuses to delete a temporary tree if any nested mount remains
 or the mount table cannot be inspected.
+Before mounting or cleaning, stage paths must resolve inside the extracted
+tree; cleaning is refused while child mounts remain.
 .B list
 /
 .B help

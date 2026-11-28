@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   evaluating paths as shell code.
 - Refuse to remove temporary trees or reset zram while any nested mount remains;
   treat an inability to inspect mounts as unsafe.
+- Refuse stage paths that resolve outside the extracted tree and never clean
+  stage contents while child mounts remain.
 - Exit with a signal-specific status after interruption instead of continuing
   execution after emergency cleanup.
 - Download to a unique destination-side temporary and refuse to overwrite an

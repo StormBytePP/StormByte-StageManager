@@ -298,6 +298,8 @@ Trap (EXIT / INT / TERM / HUP), only what this PID created:
 
 No `rm -rf` on a live mountpoint. `list` / `help` / `config` never set the
 inventory flags, so the trap is a no-op there.
+Before mounting or cleaning, stage paths are checked to ensure they resolve
+inside the extracted tree; cleaning also requires all child mounts to be gone.
 
 ---
 
