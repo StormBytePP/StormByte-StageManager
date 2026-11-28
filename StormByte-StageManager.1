@@ -509,6 +509,8 @@ On exit from the chroot the user is prompted to save
 changes.
 Compiler caches in FILE mode are packed by the last concurrent session
 regardless of that answer.
+If saving fails, the extracted tree is preserved and its path is reported.
+For tmpfs and zram, recover the data before unmounting or rebooting.
 .SS rebase
 .TP
 .B rebase \fI<index|filename> <new_file_name>

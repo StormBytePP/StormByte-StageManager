@@ -101,6 +101,7 @@ _sccache_holder=0
 _did_lock=0
 _did_tmp=0
 _did_zram=0
+_preserve_tmp=0
 _partial_path=""
 _owned_artifacts=()
 
@@ -187,7 +188,9 @@ emergency_cleanup() {
 
 	cache_release 2>/dev/null || true
 
-	if [[ "${_did_tmp}" -eq 1 && -n "${tmp_folder:-}" && -d "${tmp_folder}" ]]; then
+	if [[ "${_preserve_tmp}" -eq 1 && -n "${tmp_folder:-}" ]]; then
+		warn "Save failed — stage preserved at ${tmp_folder}; recover it before unmounting or rebooting"
+	elif [[ "${_did_tmp}" -eq 1 && -n "${tmp_folder:-}" && -d "${tmp_folder}" ]]; then
 		if mountpoint -q "${tmp_folder}" 2>/dev/null; then
 			umount -Rl "${tmp_folder}" 2>/dev/null || umount -l "${tmp_folder}" 2>/dev/null || true
 		fi
@@ -200,7 +203,7 @@ emergency_cleanup() {
 		fi
 	fi
 
-	if [[ "${_did_zram}" -eq 1 && -n "${zram_device:-}" ]]; then
+	if [[ "${_preserve_tmp}" -ne 1 && "${_did_zram}" -eq 1 && -n "${zram_device:-}" ]]; then
 		if [[ -n "${tmp_folder:-}" ]] && mountpoint -q "${tmp_folder}" 2>/dev/null; then
 			warn "zram still busy — skip reset of ${zram_device}"
 		else
@@ -1213,7 +1216,8 @@ compress_archive() {
 	_partial_path="${output_folder}/.${tarball_output}.compress"
 	handleCommandWithOutput "${tar_compress} | pv -s \$(du -sbl ${tmp_folder} | awk '{print \$1}') | ${compress} > ${_partial_path}" \
 		"Compressing to ${tarball_output}"
-	mv "${_partial_path}" "${output_folder}/${tarball_output}"
+	mv "${_partial_path}" "${output_folder}/${tarball_output}" \
+		|| displayError "Could not install saved stage: ${output_folder}/${tarball_output}"
 	_partial_path=""
 	remember_artifact "${output_folder}/${tarball_output}"
 	phase_end "Compress"
@@ -1246,8 +1250,10 @@ save_changes() {
 		tarball_output="${tarball}"
 		set_codec_from_extension "${tarball_extension}"
 	fi
+	_preserve_tmp=1
 	readonly_temp
 	compress_archive
+	_preserve_tmp=0
 }
 
 # @brief use: lock, extract, chroot, optional save. Requires root (sudo -E).
