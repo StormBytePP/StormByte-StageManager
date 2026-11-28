@@ -82,6 +82,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Discover Gentoo download profiles from the mirror and prompt for missing
+  architecture or profile arguments; retain existing aliases and complete
+  published profiles dynamically.
 - Initialize FILE cache permissions only when creating the workspace; reject
   concurrent stages with different portage UID/GID instead of repeatedly
   changing ownership beneath running sessions.

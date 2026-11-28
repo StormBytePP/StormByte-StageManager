@@ -153,12 +153,13 @@ Ctrl-C deletes the partial; the original stage is untouched.
 | `verify <sel>` | no | Check compression and tar structure without extracting |
 | `delete` (`rm`) | no* | Stage + notes, after confirm |
 | `rename <sel> <new>` | no* | Stage + notes inside `TARBALL_FOLDER` |
-| `download <arch> [profile]` | no* | Official stage3 with verified signatures and checksum |
+| `download [arch] [profile]` | no* | Official stage3 with verified signatures and checksum |
 | `notes list` / `notes <sel> edit\|delete` | no | Sidecar `.notes` |
 | `config` | no | Resolved paths and flags |
 | `status` | no | Stage locks, shared cache holders and filesystem space |
 | `help` / `help <cmd>` / `--version` | no | Built-in text |
 | `--print-tarball-folder` | no | Print the resolved stage folder for scripts and completion |
+| `--print-download-profiles <arch>` | no | List current Gentoo profile names for scripts and completion |
 
 \*Needs write access to `TARBALL_FOLDER`, not uid 0.
 
@@ -167,9 +168,12 @@ Ctrl-C deletes the partial; the original stage is untouched.
 for stages selected in subdirectories or by absolute path.
 `rebase` refuses to overwrite an existing destination.
 `download` also refuses to overwrite an existing stage.
-See `help download` for available profiles. Gentoo does not currently publish
-the formerly listed `hardened+nomultilib`, `hardened-selinux+nomultilib`, or
-`uclibc` stage variants.
+`download` prompts for any missing architecture or profile. Profiles are
+discovered from the mirror; `--print-download-profiles <arch>` lists them.
+Existing `default`, `hardened`, `nomultilib`, and `hardened-selinux` aliases
+remain available where Gentoo publishes the corresponding OpenRC stage.
+The mirror's directory listing is only used for discovery: the selected index
+and DIGESTS must still have valid Gentoo signatures.
 If saving fails, the extracted tree is preserved and its path is shown.
 Recover tmpfs or zram data before unmounting or rebooting.
 A nonzero chroot exit also preserves the tree and reports an error.

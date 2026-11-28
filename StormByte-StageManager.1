@@ -581,10 +581,17 @@ Rename the stage within
 Notes sidecar is renamed when present.
 .SS download
 .TP
-.B download \fI<arch>\fR [\fIprofile\fR]
-Download an official Gentoo stage3 (default profile:
-.BR default ).
-Retries transient failures. Requires
+.B download \fR[\fIarch\fR] [\fIprofile\fR]
+Download an official Gentoo stage3. Prompt for any missing architecture or
+profile. Discover profile names from the mirror's directory listing; the
+.B default
+alias selects OpenRC, while
+.BR hardened ,
+.B nomultilib
+and
+.B hardened-selinux
+select their OpenRC variants when available. Fully specified commands do not
+prompt. Retries transient download failures. Requires
 .BR gpg ,
 .BR gpgv ,
 locally trusted Gentoo release keys, valid signatures on the stage index and
@@ -596,13 +603,8 @@ installs it into
 without overwriting an existing file.
 Does not require root if that folder is writable.
 .PP
-Architectures and profiles match
-.BR "help download" .
-Gentoo does not currently publish the former
-.B hardened+nomultilib
-or
-.B uclibc
-stage variants advertised by earlier versions.
+The mirror's listing is used only for discovery; signatures on the selected
+index and DIGESTS are mandatory.
 .SS notes
 .TP
 .B notes list
@@ -641,6 +643,9 @@ Print program name and version, then exit.
 .TP
 .B \-\-print-tarball-folder
 Print the configured stage folder without a banner, then exit.
+.TP
+.B \-\-print-download-profiles \fI<arch>
+Print currently available profile names from the mirror, one per line.
 .SH LOCKING AND CLEANUP
 Per-stage lock files live under
 .I /tmp

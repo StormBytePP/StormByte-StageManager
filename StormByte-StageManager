@@ -83,7 +83,7 @@ if [[ -f "${workdir}/${self}.conf" || -f "/etc/conf.d/${self}.conf" ]]; then
 	loadConfig
 else
 	case "${1:-}" in
-		help|--version|-V|"") ;;
+		help|--version|-V|--print-download-profiles|"") ;;
 		*) loadConfig ;;
 	esac
 fi
@@ -416,6 +416,7 @@ ${_UI_DIM}→${_UI_RESET} ${_UI_BOLD_GREEN}${SCRIPT_NAME} help <command>${_UI_RE
 ${_UI_DIM}→${_UI_RESET} ${_UI_BOLD_GREEN}${SCRIPT_NAME} help compression${_UI_RESET}
 ${_UI_DIM}→${_UI_RESET} ${_UI_BOLD_GREEN}${SCRIPT_NAME} --version${_UI_RESET}
 ${_UI_DIM}→${_UI_RESET} ${_UI_BOLD_GREEN}${SCRIPT_NAME} --print-tarball-folder${_UI_RESET}
+${_UI_DIM}→${_UI_RESET} ${_UI_BOLD_GREEN}${SCRIPT_NAME} --print-download-profiles <arch>${_UI_RESET}
 
 EOF
 }
@@ -558,15 +559,14 @@ help_rename() {
 # @brief help download
 help_download() {
 	printf "  ${_UI_BOLD_WHITE}Usage${_UI_RESET}\n"
-	printf "    ${_UI_BOLD_GREEN}%s download${_UI_RESET} ${_UI_YELLOW}<arch> [profile]${_UI_RESET}\n\n" "${SCRIPT_NAME}"
+	printf "    ${_UI_BOLD_GREEN}%s download${_UI_RESET} ${_UI_YELLOW}[arch] [profile]${_UI_RESET}\n\n" "${SCRIPT_NAME}"
 	printf "    Downloads a Gentoo stage3; requires signed metadata and a matching checksum.\n"
-	printf "    Default profile: ${_UI_CYAN}default${_UI_RESET}. Retries transient network failures.\n"
+	printf "    Select missing arguments interactively; profiles are discovered from the mirror.\n"
+	printf "    Use the Gentoo profile name or the legacy aliases default, hardened,\n"
+	printf "    nomultilib and hardened-selinux where available.\n"
 	printf "    Does not require root if TARBALL_FOLDER is writable.\n\n"
-	printf "  ${_UI_BOLD_WHITE}i486${_UI_RESET}     default\n"
-	printf "  ${_UI_BOLD_WHITE}i686${_UI_RESET}     default  hardened  systemd\n"
-	printf "  ${_UI_BOLD_WHITE}amd64${_UI_RESET}    default  hardened  nomultilib  systemd\n"
-	printf "             hardened-selinux\n"
-	printf "  ${_UI_BOLD_WHITE}x32${_UI_RESET}      default\n\n"
+	printf "  Architectures: i486  i686  amd64  x32\n"
+	printf "  List current profiles: %s --print-download-profiles <arch>\n\n" "${SCRIPT_NAME}"
 }
 
 # @brief help notes
@@ -2151,58 +2151,92 @@ fi; '
 # Download
 # -----------------------------------------------------------------------------
 
-# @brief Resolve arch/profile to Gentoo latest-stage3-*.txt on GENTOO_BASE_URL.
-check_download_parameters() {
-	arch="${parameters[1]:-}"
-	profile="${parameters[2]:-default}"
-	local profile_error=0 arch_error=0
-	[[ -n "${arch}" ]] || usage_error "Missing arch" "${SCRIPT_NAME} download <arch> [profile]"
-
+# @brief Resolve a supported architecture to its Gentoo autobuild directory.
+set_download_arch() {
+	arch="$1"
 	case "${arch}" in
-		i486)
-			stage_base_url="${GENTOO_BASE_URL}/x86/autobuilds"
-			case "${profile}" in
-				default) stage_info_file="latest-stage3-i486-openrc.txt" ;;
-				*) profile_error=1 ;;
-			esac
-			;;
-		i686)
-			stage_base_url="${GENTOO_BASE_URL}/x86/autobuilds"
-			case "${profile}" in
-				default)         stage_info_file="latest-stage3-i686-openrc.txt" ;;
-				hardened)        stage_info_file="latest-stage3-i686-hardened-openrc.txt" ;;
-				systemd)         stage_info_file="latest-stage3-i686-systemd.txt" ;;
-				uclibc-hardened|uclibc-vanilla)
-					displayError "Gentoo does not currently publish a stage3 for '${arch} ${profile}'; see help download"
-					;;
-				*) profile_error=1 ;;
-			esac
-			;;
-		amd64)
-			stage_base_url="${GENTOO_BASE_URL}/amd64/autobuilds"
-			case "${profile}" in
-				default)                      stage_info_file="latest-stage3-amd64-openrc.txt" ;;
-				hardened)                     stage_info_file="latest-stage3-amd64-hardened-openrc.txt" ;;
-				nomultilib)                   stage_info_file="latest-stage3-amd64-nomultilib-openrc.txt" ;;
-				systemd)                      stage_info_file="latest-stage3-amd64-systemd.txt" ;;
-				hardened-selinux)             stage_info_file="latest-stage3-amd64-hardened-selinux-openrc.txt" ;;
-				hardened+nomultilib|hardened-selinux+nomultilib|uclibc-hardened|uclibc-vanilla)
-					displayError "Gentoo does not currently publish a stage3 for '${arch} ${profile}'; see help download"
-					;;
-				*) profile_error=1 ;;
-			esac
-			;;
-		x32)
-			stage_base_url="${GENTOO_BASE_URL}/amd64/autobuilds"
-			case "${profile}" in
-				default) stage_info_file="latest-stage3-x32-openrc.txt" ;;
-				*) profile_error=1 ;;
-			esac
-			;;
-		*) arch_error=1 ;;
+		i486|i686) stage_base_url="${GENTOO_BASE_URL}/x86/autobuilds" ;;
+		amd64|x32) stage_base_url="${GENTOO_BASE_URL}/amd64/autobuilds" ;;
+		*) usage_error "Unsupported arch '${arch}'" "${SCRIPT_NAME} download [arch] [profile]" ;;
 	esac
-	[[ "${arch_error}" -eq 0 ]] || displayError "Unsupported arch '${arch}'"
-	[[ "${profile_error}" -eq 0 ]] || displayError "Profile '${profile}' not available for '${arch}'"
+}
+
+# @brief Discover profile names from the mirror's autobuild directory listing.
+discover_download_profiles() {
+	local listing
+	listing="$(curl --fail --location --silent --show-error --connect-timeout 5 --max-time 15 \
+		"${stage_base_url}/")" || displayError "Could not retrieve available profiles for '${arch}'"
+	printf '%s\n' "${listing}" \
+		| LC_ALL=C grep -oE "href=\"latest-stage3-${arch}-[a-z0-9-]+[.]txt\"" \
+		| sed -e "s/^href=\"latest-stage3-${arch}-//" -e 's/\.txt"$//' \
+		| LC_ALL=C sort -u
+}
+
+# @brief Prompt until a numbered option or its exact name is selected.
+choose_download_option() {
+	local label="$1" choice index
+	shift
+	local -a options=("$@")
+	section "Available ${label}"
+	for index in "${!options[@]}"; do
+		printf '  %3d  %s\n' "$((index + 1))" "${options[index]}"
+	done
+	while true; do
+		printf '  Select %s: ' "${label}" >&2
+		IFS= read -r choice || displayError "No ${label} selected"
+		if [[ "${choice}" =~ ^[0-9]{1,4}$ ]]; then
+			index=$((10#${choice}))
+			if (( index >= 1 && index <= ${#options[@]} )); then
+				REPLY="${options[index - 1]}"
+				return
+			fi
+		else
+			for index in "${!options[@]}"; do
+				if [[ "${choice}" == "${options[index]}" ]]; then
+					REPLY="${choice}"
+					return
+				fi
+			done
+		fi
+		warn "Invalid selection: ${choice}"
+	done
+}
+
+# @brief Resolve a selected profile to its published Gentoo index.
+check_download_parameters() {
+	local requested="${parameters[2]:-}" item found=0
+	local -a profiles=()
+	if [[ -z "${parameters[1]:-}" ]]; then
+		choose_download_option "architecture" i486 i686 amd64 x32
+		set_download_arch "${REPLY}"
+	else
+		set_download_arch "${parameters[1]}"
+	fi
+
+	local discovered
+	discovered="$(discover_download_profiles)" \
+		|| displayError "Could not discover available profiles for '${arch}'"
+	[[ -n "${discovered}" ]] || displayError "No stage3 profiles found for '${arch}'"
+	mapfile -t profiles <<< "${discovered}"
+	if [[ -z "${requested}" ]]; then
+		choose_download_option "profile" "${profiles[@]}"
+		profile="${REPLY}"
+	else
+		case "${requested}" in
+			default) profile="openrc" ;;
+			hardened|nomultilib|hardened-selinux) profile="${requested}-openrc" ;;
+			*) profile="${requested}" ;;
+		esac
+		for item in "${profiles[@]}"; do
+			[[ "${item}" == "${profile}" ]] && found=1
+		done
+		if [[ "${found}" -eq 0 ]]; then
+			err "Profile '${requested}' is not currently published for '${arch}'"
+			printf '  Available profiles: %s\n' "${profiles[*]}" >&2
+			exit "${E_RUNTIME}"
+		fi
+	fi
+	stage_info_file="latest-stage3-${arch}-${profile}.txt"
 }
 
 # @brief curl --fail --location with 3 outer attempts. To be moved to functions.sh.
@@ -2371,6 +2405,8 @@ cmd_download() {
 	fi
 	local stage_basename
 	stage_basename="$(basename "${stage_file}")"
+	[[ "${stage_basename}" == "stage3-${arch}-${profile}-"* ]] \
+		|| displayError "Signed stage index does not match '${arch} ${profile}': ${stage_basename}"
 	[[ ! -e "${TARBALL_FOLDER}/${stage_basename}" && ! -L "${TARBALL_FOLDER}/${stage_basename}" ]] \
 		|| displayError "Target already exists: ${TARBALL_FOLDER}/${stage_basename}"
 	_partial_path="$(mktemp -- "${TARBALL_FOLDER}/.${stage_basename}.download.XXXXXXXX")" \
@@ -2549,6 +2585,17 @@ main() {
 	fi
 	if [[ "${1:-}" == "--print-tarball-folder" ]]; then
 		printf '%s\n' "${TARBALL_FOLDER}"
+		exit "${E_OK}"
+	fi
+	if [[ "${1:-}" == "--print-download-profiles" ]]; then
+		[[ $# -eq 2 ]] || usage_error "Missing arch" "${SCRIPT_NAME} --print-download-profiles <arch>"
+		require_cmd curl
+		set_download_arch "$2"
+		local discovered
+		discovered="$(discover_download_profiles)" \
+			|| displayError "Could not discover available profiles for '${arch}'"
+		[[ -n "${discovered}" ]] || displayError "No stage3 profiles found for '${arch}'"
+		printf '%s\n' "${discovered}"
 		exit "${E_OK}"
 	fi
 

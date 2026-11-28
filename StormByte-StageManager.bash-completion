@@ -56,16 +56,11 @@ _StormByte_StageManager() {
 	local cur prev words cword
 	_init_completion || return
 
-	local commands="list ls use rebase convert export verify delete rm rename download help notes config status --version --print-tarball-folder"
+	local commands="list ls use rebase convert export verify delete rm rename download help notes config status --version --print-tarball-folder --print-download-profiles"
 	local compression_formats="gzip bzip2 xz zstd"
 	local arches="i486 i686 amd64 x32"
 	local help_topics="list use rebase convert export verify delete rename download notes config status compression"
 	local notes_subcommands="edit delete list"
-
-	local profiles_i486="default"
-	local profiles_i686="default hardened systemd"
-	local profiles_amd64="default hardened nomultilib systemd hardened-selinux"
-	local profiles_x32="default"
 
 	local cmd="${words[1]}"
 	case "$cmd" in
@@ -86,7 +81,7 @@ _StormByte_StageManager() {
 					_sbsm_complete_stage
 					[[ "list" == "${cur}"* ]] && COMPREPLY+=("list")
 					;;
-				download)
+				download|--print-download-profiles)
 					COMPREPLY=( $(compgen -W "$arches" -- "$cur") )
 					;;
 				help)
@@ -107,9 +102,18 @@ _StormByte_StageManager() {
 					compopt -o nospace 2>/dev/null || true
 					;;
 				download)
-					local arch="${words[2]}"
-					local profiles_var="profiles_${arch//-/_}"
-					COMPREPLY=( $(compgen -W "${!profiles_var}" -- "$cur") )
+					local script_path profiles aliases="" profile
+					script_path="$(command -v StormByte-StageManager)" || return
+					profiles="$("${script_path}" --print-download-profiles "${words[2]}")" || return
+					while IFS= read -r profile; do
+						case "${profile}" in
+							openrc) aliases+=" default" ;;
+							hardened-openrc) aliases+=" hardened" ;;
+							nomultilib-openrc) aliases+=" nomultilib" ;;
+							hardened-selinux-openrc) aliases+=" hardened-selinux" ;;
+						esac
+					done <<< "${profiles}"
+					COMPREPLY=( $(compgen -W "${profiles} ${aliases}" -- "$cur") )
 					;;
 				notes)
 					if [[ "${words[2]}" != "list" ]]; then
