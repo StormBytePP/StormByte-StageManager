@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   execution after emergency cleanup.
 - Download to a unique destination-side temporary and refuse to overwrite an
   existing stage, including one created while the download is running.
+- Require verified Gentoo signatures on the stage index and DIGESTS, then check
+  the SHA-512 or SHA-256 entry from the signed DIGESTS; never accept an
+  unavailable or unverifiable checksum.
 
 [Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/2.0.1...HEAD
 

@@ -71,6 +71,8 @@ On Gentoo the ebuild already drops the binary, conf.d file and completion.
 
 **Required:** `bash`, `tar`, `curl`, `find`, `pv`, `flock` (util-linux),
 **StormByte-functions-bash ≥ 1.3.0**.
+`download` also requires `gpg`, `gpgv`, SHA-512/SHA-256 utilities, and a
+trusted Gentoo release key file installed locally.
 
 **Recommended:** `pigz`, `lbzip2`, `pxz`, `pzstd`, `zramctl`, `sudo`.
 `ccache` / `sccache` only need to exist *inside the stage* if you enable them.
@@ -145,7 +147,7 @@ deletes the partial; the original stage is untouched.
 | `export <sel> <dir>` | no | Always xz; `<stem>-YYYYMMDD.txz` in an existing dir |
 | `delete` (`rm`) | no* | Stage + notes, after confirm |
 | `rename <sel> <new>` | no* | Stage + notes inside `TARBALL_FOLDER` |
-| `download <arch> [profile]` | no* | Official stage3 + DIGESTS when present |
+| `download <arch> [profile]` | no* | Official stage3 with verified signatures and checksum |
 | `notes list` / `notes <sel> edit\|delete` | no | Sidecar `.notes` |
 | `config` | no | Resolved paths and flags |
 | `help` / `help <cmd>` / `--version` | no | Built-in text |
@@ -256,6 +258,11 @@ BIND mode is the other exclusive: host directory, no sidecar.
 | `CCACHE_SHARE_ROOT` / `SCCACHE_SHARE_ROOT` / `CACHE_LOCK_DIR` | FILE workspace |
 | `CCACHE_TMPFS_SIZE` / `SCCACHE_TMPFS_SIZE` | FILE tmpfs size |
 | `SCCACHE_CACHE_SIZE` | Budget inside the chroot (default `20G`) |
+| `GENTOO_RELEASE_KEYS` | Trusted ASCII-armored Gentoo release keys (default `/usr/share/openpgp-keys/gentoo-release.asc`) |
+
+`download` verifies the signed stage index and DIGESTS using these local keys,
+then verifies the SHA-512 or SHA-256 checksum. It fails if the keys, signatures
+or checksum are unavailable or invalid; it never downloads keys automatically.
 
 ---
 

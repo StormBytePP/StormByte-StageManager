@@ -390,6 +390,10 @@ Size of the shared sccache tmpfs.
 .B SCCACHE_CACHE_SIZE=\fIvalue\fR
 sccache budget exported into the chroot (default
 .BR 20G ).
+.TP
+.B GENTOO_RELEASE_KEYS=\fIpath\fR
+Trusted locally installed ASCII-armored Gentoo release keys. Defaults to
+.IR /usr/share/openpgp-keys/gentoo-release.asc .
 .SH STAGE SELECTION
 Commands that take a stage accept either:
 .TP
@@ -561,9 +565,12 @@ Notes sidecar is renamed when present.
 .B download \fI<arch>\fR [\fIprofile\fR]
 Download an official Gentoo stage3 (default profile:
 .BR default ).
-Retries transient failures; verifies
-.B DIGESTS
-when available (SHA-512 preferred, else SHA-256).
+Retries transient failures. Requires
+.BR gpg ,
+.BR gpgv ,
+locally trusted Gentoo release keys, valid signatures on the stage index and
+.BR DIGESTS ,
+and a matching SHA-512 or SHA-256 checksum. Keys are not downloaded automatically.
 Writes into a temporary file and
 installs it into
 .B TARBALL_FOLDER

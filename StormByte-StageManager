@@ -112,6 +112,7 @@ CACHE_LOCK_DIR="${CACHE_LOCK_DIR:-/tmp/StormByte-cache-locks}"
 CCACHE_TMPFS_SIZE="${CCACHE_TMPFS_SIZE:-${STORAGE_SIZE:-8G}}"
 SCCACHE_TMPFS_SIZE="${SCCACHE_TMPFS_SIZE:-${STORAGE_SIZE:-8G}}"
 SCCACHE_CACHE_SIZE="${SCCACHE_CACHE_SIZE:-20G}"
+GENTOO_RELEASE_KEYS="${GENTOO_RELEASE_KEYS:-/usr/share/openpgp-keys/gentoo-release.asc}"
 readonly _SCCACHE_SANDBOX_D="/etc/sandbox.d/80stormbyte-sccache"
 
 ccache_file="${TARBALL_FOLDER}/ccache.tbz2"
@@ -473,7 +474,7 @@ help_rename() {
 help_download() {
 	printf "  ${_CLR_BOLD_WHITE}Usage${_CLR_RESET}\n"
 	printf "    ${_CLR_BOLD_GREEN}%s download${_CLR_RESET} ${_CLR_YELLOW}<arch> [profile]${_CLR_RESET}\n\n" "${SCRIPT_NAME}"
-	printf "    Downloads a Gentoo stage3 (checksum verified when DIGESTS is available).\n"
+	printf "    Downloads a Gentoo stage3; requires signed metadata and a matching checksum.\n"
 	printf "    Default profile: ${_CLR_CYAN}default${_CLR_RESET}. Retries transient network failures.\n"
 	printf "    Does not require root if TARBALL_FOLDER is writable.\n\n"
 	printf "  ${_CLR_BOLD_WHITE}i486${_CLR_RESET}     default\n"
@@ -2088,7 +2089,13 @@ cmd_download() {
 		log "  [dry-run] would download arch=${arch} profile=${profile} (${stage_info_file})"
 		return 0
 	fi
+	require_cmd gpg gpgv sha512sum sha256sum
+	[[ -f "${GENTOO_RELEASE_KEYS}" && -r "${GENTOO_RELEASE_KEYS}" ]] \
+		|| displayError "Trusted Gentoo release key file not readable: ${GENTOO_RELEASE_KEYS}"
 	create_tmp_folder
+	if ! gpg --no-options --dearmor < "${GENTOO_RELEASE_KEYS}" > "${tmp_folder}/gentoo-release.gpg"; then
+		displayError "Could not read Gentoo release keys: ${GENTOO_RELEASE_KEYS}"
+	fi
 	printStep "Downloading stage information"
 	if ! curl_retry -o "${tmp_folder}/${stage_info_file}" "${stage_base_url}/${stage_info_file}"; then
 		printFail
@@ -2096,16 +2103,17 @@ cmd_download() {
 		displayError "Failed to download stage info"
 	fi
 	printOK
-	if [[ ! -s "${tmp_folder}/${stage_info_file}" ]]; then
-		delete_tmp_folder
-		displayError "Empty stage info file"
+	if ! gpgv --keyring "${tmp_folder}/gentoo-release.gpg" \
+		--output "${tmp_folder}/stage-info.verified" "${tmp_folder}/${stage_info_file}"; then
+		displayError "Stage information signature verification failed"
 	fi
-	stage_file="$(grep -m1 '^[^#].*\.tar\.xz' "${tmp_folder}/${stage_info_file}" | awk '{print $1}')"
+	stage_file="$(grep -m1 '^[^#].*\.tar\.xz' "${tmp_folder}/stage-info.verified" | awk '{print $1}')"
 	if [[ -z "${stage_file}" ]]; then
 		delete_tmp_folder
 		displayError "Could not parse stage path from info file"
 	fi
-	if [[ ! "${stage_file}" =~ ^[a-zA-Z0-9/_.-]+\.tar\.xz$ ]]; then
+	if [[ ! "${stage_file}" =~ ^[a-zA-Z0-9_][a-zA-Z0-9/+_.-]*\.tar\.xz$ ]] \
+		|| [[ "/${stage_file}/" == *"/../"* ]]; then
 		delete_tmp_folder
 		displayError "Unexpected characters in stage path: ${stage_file}"
 	fi
@@ -2127,38 +2135,39 @@ cmd_download() {
 	phase_end "Download"
 
 	printStep "Fetching DIGESTS"
-	if curl_retry --silent -o "${tmp_folder}/${stage_basename}.DIGESTS" \
-			"${stage_base_url}/${stage_file}.DIGESTS" 2>/dev/null; then
-		printOK
-		printStep "Verifying integrity"
-		local hash_line hash_algo
-		hash_line="$(grep -E "^[0-9a-fA-F]{128}[[:space:]]+${stage_basename}$" \
-			"${tmp_folder}/${stage_basename}.DIGESTS" 2>/dev/null | head -1)"
-		if [[ -z "${hash_line}" ]]; then
-			hash_line="$(grep -E "^[0-9a-fA-F]{64}[[:space:]]+${stage_basename}$" \
-				"${tmp_folder}/${stage_basename}.DIGESTS" 2>/dev/null | head -1)"
-		fi
-		if [[ -n "${hash_line}" ]]; then
-			if [[ "${hash_line}" =~ ^[0-9a-fA-F]{128}[[:space:]] ]]; then
-				hash_algo="sha512sum"
-			else
-				hash_algo="sha256sum"
-			fi
-			if ( cd "${tmp_folder}" && echo "${hash_line}" | ${hash_algo} -c --status 2>/dev/null ); then
-				printOK
-			else
-				printFail
-				rm -f "${tmp_folder}/${stage_basename}" "${tmp_folder}/${stage_basename}.DIGESTS"
-				delete_tmp_folder
-				displayError "Integrity check failed for ${stage_basename}"
-			fi
-		else
-			printSkip "no matching hash line"
-		fi
-		rm -f "${tmp_folder}/${stage_basename}.DIGESTS"
-	else
-		printSkip "DIGESTS not available"
+	if ! curl_retry --silent -o "${tmp_folder}/stage.DIGESTS" "${stage_base_url}/${stage_file}.DIGESTS"; then
+		printFail
+		displayError "Failed to download signed DIGESTS"
 	fi
+	printOK
+	if ! gpgv --keyring "${tmp_folder}/gentoo-release.gpg" \
+		--output "${tmp_folder}/stage.DIGESTS.verified" "${tmp_folder}/stage.DIGESTS"; then
+		displayError "DIGESTS signature verification failed"
+	fi
+
+	printStep "Verifying integrity"
+	local expected actual hash_algo
+	expected="$(awk -v file="${stage_basename}" '
+		$0 == "# SHA512 HASH" { section=1; next }
+		/^#/ { section=0 }
+		section && $2 == file && length($1) == 128 && $1 ~ /^[[:xdigit:]]+$/ { print $1; exit }
+	' "${tmp_folder}/stage.DIGESTS.verified")"
+	hash_algo=sha512sum
+	if [[ -z "${expected}" ]]; then
+		expected="$(awk -v file="${stage_basename}" '
+			$0 == "# SHA256 HASH" { section=1; next }
+			/^#/ { section=0 }
+			section && $2 == file && length($1) == 64 && $1 ~ /^[[:xdigit:]]+$/ { print $1; exit }
+		' "${tmp_folder}/stage.DIGESTS.verified")"
+		hash_algo=sha256sum
+	fi
+	[[ -n "${expected}" ]] || displayError "No SHA-512 or SHA-256 digest for ${stage_basename}"
+	actual="$("${hash_algo}" -- "${_partial_path}")" || displayError "Could not calculate download checksum"
+	if [[ "${actual%% *}" != "${expected,,}" ]]; then
+		printFail
+		displayError "Integrity check failed for ${stage_basename}"
+	fi
+	printOK
 
 	run_step "Installing stage into ${TARBALL_FOLDER}" ln -T -- "${_partial_path}" "${TARBALL_FOLDER}/${stage_basename}"
 	rm -- "${_partial_path}" || displayError "Could not remove temporary download: ${_partial_path}"
