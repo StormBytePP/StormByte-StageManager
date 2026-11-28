@@ -201,7 +201,7 @@ emergency_cleanup() {
 		_umount_path "${tmp_folder}/run"
 	fi
 
-	cache_release 2>/dev/null || true
+	cache_release || warn "Some shared caches could not be released"
 
 	if [[ "${_preserve_tmp}" -eq 1 && -n "${tmp_folder:-}" ]]; then
 		warn "Save failed — stage preserved at ${tmp_folder}; recover it before unmounting or rebooting"
@@ -1335,9 +1335,7 @@ cmd_use() {
 	unmount_pkg
 	clean_stage
 	save_changes
-	cache_release
-	if [[ -f "${ccache_file}" ]]; then remember_artifact "${ccache_file}"; fi
-	if [[ -f "${sccache_file}" ]]; then remember_artifact "${sccache_file}"; fi
+	cache_release || displayError "Could not release shared caches; workspaces were retained"
 	chown_owned_artifacts
 	unmount_temp
 	delete_tmp_folder
@@ -1385,9 +1383,7 @@ cmd_rebase() {
 	unmount_pkg
 	clean_stage
 	save_changes "${destination}"
-	cache_release
-	if [[ -f "${ccache_file}" ]]; then remember_artifact "${ccache_file}"; fi
-	if [[ -f "${sccache_file}" ]]; then remember_artifact "${sccache_file}"; fi
+	cache_release || displayError "Could not release shared caches; workspaces were retained"
 	chown_owned_artifacts
 	unmount_temp
 	delete_tmp_folder
@@ -1643,14 +1639,18 @@ cache_file_release_one() {
 
 	if [[ "${live}" -eq 0 ]]; then
 		if mountpoint -q "${root}" 2>/dev/null; then
-			partial="${tbz2}.partial"
+			partial="$(mktemp -- "${tbz2}.partial.XXXXXXXX")" || {
+				warn "Could not create temporary ${name} archive; workspace retained at ${root}"
+				flock -u 9
+				exec 9>&-
+				return 1
+			}
 			_partial_path="${partial}"
 			printf "  ${_CLR_BOLD_CYAN}◆${_CLR_RESET} ${_CLR_WHITE}Packing shared %s → %s${_CLR_RESET} ${_CLR_DIM}…${_CLR_RESET}\n" \
 				"${name}" "$(basename "${tbz2}")"
 			if ( cd "${root}" && "${tar_compress[@]}" \
 				| pv -s "$(du -sbl . | awk '{print $1}')" \
-				| bzip2 -c > "${partial}" ); then
-				mv -f "${partial}" "${tbz2}"
+				| bzip2 -c > "${partial}" ) && mv -f -- "${partial}" "${tbz2}"; then
 				_partial_path=""
 				remember_artifact "${tbz2}"
 				printf "  ${_CLR_BOLD_GREEN}✓ OK${_CLR_RESET}\n"
@@ -1663,7 +1663,12 @@ cache_file_release_one() {
 				exec 9>&-
 				return 1
 			fi
-			umount "${root}" 2>/dev/null || umount -l "${root}" 2>/dev/null || true
+			if ! umount "${root}"; then
+				warn "Could not unmount ${name} workspace: ${root}"
+				flock -u 9
+				exec 9>&-
+				return 1
+			fi
 		fi
 		rm -f "${holdf}" "${refh}" 2>/dev/null || true
 		if ! mountpoint -q "${root}" 2>/dev/null; then
@@ -1686,16 +1691,18 @@ cache_release() {
 	[[ "${_cache_released}" -eq 1 ]] && return 0
 	_cache_released=1
 	[[ "${SKIP_CACHE}" == "1" || "${DRY_RUN}" == "1" ]] && return 0
+	local failed=0
 
 	if [[ "${_sccache_holder}" -eq 1 ]]; then
-		cache_file_release_one "sccache" "${SCCACHE_SHARE_ROOT}" "${sccache_file}" || true
+		cache_file_release_one "sccache" "${SCCACHE_SHARE_ROOT}" "${sccache_file}" || failed=1
 		_sccache_holder=0
 	fi
 	if [[ "${_ccache_holder}" -eq 1 ]]; then
-		cache_file_release_one "ccache" "${CCACHE_SHARE_ROOT}" "${ccache_file}" || true
+		cache_file_release_one "ccache" "${CCACHE_SHARE_ROOT}" "${ccache_file}" || failed=1
 		_ccache_holder=0
 	fi
 
+	return "${failed}"
 }
 
 # @brief Write /etc/sandbox.d/80stormbyte-sccache inside the stage tree.
