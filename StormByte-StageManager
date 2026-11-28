@@ -750,7 +750,8 @@ set_output_folder() {
 # @param $2 Destination basename.
 check_file_copy() {
 	local src="$1" dest_name="$2"
-	[[ -e "${TARBALL_FOLDER}/${dest_name}" ]] && displayError "Target already exists: ${dest_name}"
+	[[ -e "${TARBALL_FOLDER}/${dest_name}" || -L "${TARBALL_FOLDER}/${dest_name}" ]] \
+		&& displayError "Target already exists: ${dest_name}"
 	[[ -f "${src}" ]] || displayError "Source missing: ${src}"
 }
 
@@ -2101,7 +2102,8 @@ cmd_delete() {
 	confirm_yes "Delete ${tarball}?" || { printf "  ${_CLR_DIM}Aborted.${_CLR_RESET}\n"; exit "${E_OK}"; }
 	do_lock
 	run_step "Deleting ${tarball}" rm -f -- "${tarball_filename_fullpath}"
-	rm -f "${tarball_filename_fullpath}.notes" 2>/dev/null || true
+	rm -f -- "${tarball_filename_fullpath}.notes" \
+		|| displayError "Stage deleted, but notes could not be deleted: ${tarball_filename_fullpath}.notes"
 	do_unlock
 }
 
@@ -2113,14 +2115,21 @@ cmd_rename() {
 	new_filename="$(basename "${parameters[2]}")"
 	set_and_check_file
 	check_file_copy "${tarball_filename_fullpath}" "${new_filename}"
+	[[ ! -e "${TARBALL_FOLDER}/${new_filename}.notes" && ! -L "${TARBALL_FOLDER}/${new_filename}.notes" ]] \
+		|| displayError "Target notes already exist: ${new_filename}.notes"
 	if [[ "${DRY_RUN}" == "1" ]]; then
 		log "  [dry-run] would rename ${tarball} → ${new_filename}"
 		return 0
 	fi
 	do_lock
-	run_step "Renaming ${tarball} → ${new_filename}" mv -- "${tarball_filename_fullpath}" "${TARBALL_FOLDER}/${new_filename}"
+	run_step "Renaming ${tarball} → ${new_filename}" mv -nT -- "${tarball_filename_fullpath}" "${TARBALL_FOLDER}/${new_filename}"
+	[[ ! -e "${tarball_filename_fullpath}" && ! -L "${tarball_filename_fullpath}" ]] \
+		|| displayError "Stage was not renamed; destination may already exist"
 	if [[ -f "${tarball_filename_fullpath}.notes" ]]; then
-		mv "${tarball_filename_fullpath}.notes" "${TARBALL_FOLDER}/${new_filename}.notes" 2>/dev/null || true
+		mv -nT -- "${tarball_filename_fullpath}.notes" "${TARBALL_FOLDER}/${new_filename}.notes" \
+			|| displayError "Stage renamed, but notes could not be moved: ${tarball_filename_fullpath}.notes"
+		[[ ! -e "${tarball_filename_fullpath}.notes" && ! -L "${tarball_filename_fullpath}.notes" ]] \
+			|| displayError "Stage renamed, but target notes already exist: ${new_filename}.notes"
 	fi
 	do_unlock
 }
