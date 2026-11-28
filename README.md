@@ -69,11 +69,11 @@ On Gentoo the ebuild already drops the binary, conf.d file and completion.
 
 ## Dependencies
 
-**Required:** `bash`, `tar`, `curl`, `find`, `pv`, `flock` (util-linux),
-**StormByte-functions-bash ≥ 1.3.0**.
-`pv` is required for chroot workflows and stream recompression, not for
-listing, notes, help, downloads, or same-codec copies.
-`download` also requires `gpg`, `gpgv`, SHA-512/SHA-256 utilities, and a
+**Required:** `bash`, GNU coreutils, `find`, util-linux and
+**StormByte-functions-bash ≥ 1.3.0**. Archive operations need `tar` and the
+relevant compressor. `pv` is required for chroot workflows, verification and
+stream recompression, not for listing, notes, help, downloads, or same-codec
+copies. `download` also requires `curl`, `gpg`, `gpgv`, SHA-512/SHA-256 utilities, and a
 trusted Gentoo release key file installed locally.
 
 **Recommended:** `pigz`, `lbzip2`, `pxz`, `pzstd`, `zramctl`, `sudo`.
@@ -133,10 +133,11 @@ path instead.
 
 `ccache.tbz2` / `sccache.tbz2` are sidecars, never stages.
 
-`convert` / `export` take **format names** (`gzip` `bzip2` `xz` `zstd`), not
-extensions. Same codec as the source → copy (`cp --reflink=auto`, else `cp`).
-Different codec → `pv | decompress | compress > .partial && mv`. Ctrl-C
-deletes the partial; the original stage is untouched.
+`convert` takes a **format name** (`gzip` `bzip2` `xz` `zstd`), not an
+extension. `export` always uses xz. Same codec as the source → copy
+(`cp --reflink=auto`). Different codec → `pv | decompress | compress` into
+a unique temporary file, followed by a no-overwrite atomic installation.
+Ctrl-C deletes the partial; the original stage is untouched.
 
 ---
 

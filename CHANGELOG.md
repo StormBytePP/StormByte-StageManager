@@ -79,6 +79,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   changing ownership beneath running sessions.
 - Resolve completion paths through `--print-tarball-folder`, scan stages once,
   preserve filenames with spaces and complete destination extensions.
+- Update dependency, conversion and export documentation to match their
+  actual command requirements and atomic installation behavior.
 
 ### Added
 

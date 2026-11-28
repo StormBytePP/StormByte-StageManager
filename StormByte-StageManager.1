@@ -472,12 +472,12 @@ Also reads
 .BR tzstd / tar.zst / tar.zstd .
 .PP
 .B convert
-and
-.B export
-take format
+takes format
 .IR names
 .RB ( gzip | bzip2 | xz | zstd ),
 not extensions.
+.B export
+always uses xz and does not take a format argument.
 Same source and destination codec is a
 .B copy
 .RB ( cp \-\-reflink=auto ,
@@ -486,11 +486,8 @@ fallback
 not a recompress.
 Different codecs stream
 .B pv | decompress | compress
-onto a
-.I .partial
-file and
-.B mv
-into place. Ctrl-C deletes the partial only.
+onto a unique temporary file and atomically installs it without overwriting an
+existing destination. Ctrl-C deletes the partial only.
 .PP
 Parallel tools are used when present
 .RB ( pigz ,
