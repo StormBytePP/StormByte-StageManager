@@ -2210,16 +2210,25 @@ cmd_notes() {
 	local notes_file="${tarball_filename_fullpath}.notes"
 	case "${parameters[2]}" in
 		edit)
+			if [[ "${DRY_RUN}" == "1" ]]; then
+				log "  [dry-run] would edit ${notes_file}"
+				return 0
+			fi
 			if [[ "${DETACH_NOTE_EDITOR}" == "YES" ]]; then
-				${TARBALL_NOTE_EDITOR} "${notes_file}" &
+				"${TARBALL_NOTE_EDITOR}" "${notes_file}" &
 			else
-				${TARBALL_NOTE_EDITOR} "${notes_file}"
+				"${TARBALL_NOTE_EDITOR}" "${notes_file}" \
+					|| displayError "Notes editor failed: ${TARBALL_NOTE_EDITOR}"
 			fi
 			;;
 		delete)
+			if [[ "${DRY_RUN}" == "1" ]]; then
+				log "  [dry-run] would delete ${notes_file}"
+				return 0
+			fi
 			if [[ -f "${notes_file}" ]]; then
 				confirm_yes "Delete notes for ${tarball}?" || return 0
-				rm -f "${notes_file}"
+				rm -f -- "${notes_file}" || displayError "Could not delete notes: ${notes_file}"
 				ok "Notes deleted"
 			else
 				warn "No notes for ${tarball}"

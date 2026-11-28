@@ -43,6 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for recovery; do not change ownership of sidecars not written by this run.
 - Do not recursively change stage-local cache permissions when `SKIP_CACHE=1`.
 - Return the documented runtime error status when shared-library errors occur.
+- Respect `DRY_RUN=1` for note editing and deletion and report editor or
+  deletion errors.
 
 [Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/2.0.1...HEAD
 
