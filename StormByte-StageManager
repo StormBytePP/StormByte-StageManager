@@ -1731,7 +1731,7 @@ prepare_cache() {
 		touch "${tmp_folder}${CCACHE_DIR}/.keep"
 		if [[ "${USE_CCACHE_BIND}" == "YES" ]]; then
 			run_step "Mounting ccache (host bind)" mount --bind "${CCACHE_DIR}" "${tmp_folder}${CCACHE_DIR}"
-		elif [[ "${USE_CCACHE_FILE}" == "YES" ]]; then
+		elif [[ "${USE_CCACHE_FILE}" == "YES" && "${SKIP_CACHE}" != "1" ]]; then
 			cache_file_acquire_one "ccache" "${CCACHE_SHARE_ROOT}" "${ccache_file}" \
 				"${CCACHE_TMPFS_SIZE}" "${tmp_folder}${CCACHE_DIR}"
 			chroot "${tmp_folder}" chown -R portage:portage "${CCACHE_DIR}" 2>/dev/null || true
@@ -1743,7 +1743,7 @@ prepare_cache() {
 		touch "${tmp_folder}${SCCACHE_DIR}/.keep"
 		if [[ "${USE_SCCACHE_BIND}" == "YES" ]]; then
 			run_step "Mounting sccache (host bind)" mount --bind "${SCCACHE_DIR}" "${tmp_folder}${SCCACHE_DIR}"
-		elif [[ "${USE_SCCACHE_FILE}" == "YES" ]]; then
+		elif [[ "${USE_SCCACHE_FILE}" == "YES" && "${SKIP_CACHE}" != "1" ]]; then
 			cache_file_acquire_one "sccache" "${SCCACHE_SHARE_ROOT}" "${sccache_file}" \
 				"${SCCACHE_TMPFS_SIZE}" "${tmp_folder}${SCCACHE_DIR}"
 			chroot "${tmp_folder}" chown -R portage:portage "${SCCACHE_DIR}" 2>/dev/null || true
