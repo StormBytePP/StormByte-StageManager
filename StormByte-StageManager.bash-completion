@@ -56,10 +56,10 @@ _StormByte_StageManager() {
 	local cur prev words cword
 	_init_completion || return
 
-	local commands="list ls use rebase convert export delete rm rename download help notes config --version --print-tarball-folder"
+	local commands="list ls use rebase convert export verify delete rm rename download help notes config --version --print-tarball-folder"
 	local compression_formats="gzip bzip2 xz zstd"
 	local arches="i486 i686 amd64 x32"
-	local help_topics="list use rebase convert export delete rename download notes config compression"
+	local help_topics="list use rebase convert export verify delete rename download notes config compression"
 	local notes_subcommands="edit delete list"
 
 	local profiles_i486="default"
@@ -79,7 +79,7 @@ _StormByte_StageManager() {
 			;;
 		2)
 			case "$cmd" in
-				use|rebase|convert|delete|rename|export)
+				use|rebase|convert|delete|rename|export|verify)
 					_sbsm_complete_stage
 					;;
 				notes)

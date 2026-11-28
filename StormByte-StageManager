@@ -72,7 +72,7 @@ SKIP_CACHE="${SKIP_CACHE:-0}"
 # Identity / constants
 # -----------------------------------------------------------------------------
 readonly SCRIPT_NAME="$(basename "${BASH_SOURCE[0]}")"
-readonly AVAILABLE_COMMANDS=(list use rebase convert export delete rename download help notes config)
+readonly AVAILABLE_COMMANDS=(list use rebase convert export verify delete rename download help notes config)
 readonly AVAILABLE_COMPRESSION_FORMATS=(gzip bzip2 xz zstd)
 readonly GENTOO_BASE_URL="https://repo.ifca.es/gentoo-distfiles/releases"
 
@@ -333,6 +333,7 @@ ${_CLR_BOLD_WHITE}Commands${_CLR_RESET}
 	${_CLR_BOLD_GREEN}rebase${_CLR_RESET}        Use stage, save to a new filename [root]
 	${_CLR_BOLD_GREEN}convert${_CLR_RESET}       Recompress a stage (stream; copy if same codec)
 	${_CLR_BOLD_GREEN}export${_CLR_RESET}        Stream to <dir>/<stem>-YYYYMMDD.txz
+	${_CLR_BOLD_GREEN}verify${_CLR_RESET}        Verify compression and tar structure
 	${_CLR_BOLD_GREEN}delete${_CLR_RESET} (rm)   Delete a stage
 	${_CLR_BOLD_GREEN}rename${_CLR_RESET}        Rename a stage
 	${_CLR_BOLD_GREEN}download${_CLR_RESET}      Fetch official Gentoo stage3
@@ -470,6 +471,12 @@ help_export() {
 	printf "    Destination folder must exist. Ignores STORAGE_*. Does not require root.\n\n"
 }
 
+help_verify() {
+	printf "  ${_CLR_BOLD_WHITE}Usage${_CLR_RESET}\n"
+	printf "    ${_CLR_BOLD_GREEN}%s verify${_CLR_RESET} ${_CLR_YELLOW}<index|filename>${_CLR_RESET}\n\n" "${SCRIPT_NAME}"
+	printf "    Check compressed data and tar structure without extracting files.\n\n"
+}
+
 # @brief help delete
 help_delete() {
 	printf "  ${_CLR_BOLD_WHITE}Usage${_CLR_RESET}\n"
@@ -538,6 +545,7 @@ cmd_help() {
 		rebase)      help_rebase ;;
 		convert)     help_convert ;;
 		export)      help_export ;;
+		verify)      help_verify ;;
 		delete|rm)   help_delete ;;
 		rename)      help_rename ;;
 		download)    help_download ;;
@@ -549,7 +557,7 @@ cmd_help() {
 			;;
 		*)
 			usage_error "Unknown help topic: ${topic}" \
-				"${SCRIPT_NAME} help [list|use|rebase|convert|export|delete|rename|download|notes|config|compression]"
+				"${SCRIPT_NAME} help [list|use|rebase|convert|export|verify|delete|rename|download|notes|config|compression]"
 			;;
 	esac
 }
@@ -929,7 +937,7 @@ check_vars() {
 			fi
 			return 0
 			;;
-		list|delete|rename|download|config) return 0 ;;
+		list|verify|delete|rename|download|config) return 0 ;;
 		convert|export)
 			check_compression_levels || displayError "Configuration validation failed"
 			return 0
@@ -1453,6 +1461,22 @@ cmd_export() {
 		"${tarball_filename_fullpath}" \
 		"${output_folder}/${tarball_output}" \
 		"xz"
+}
+
+cmd_verify() {
+	set_and_check_file
+	if [[ "${DRY_RUN}" == "1" ]]; then
+		log "  [dry-run] would verify ${tarball_filename_fullpath}"
+		return 0
+	fi
+	require_pv
+	printStep "Verifying ${tarball}"
+	if pv "${tarball_filename_fullpath}" | ${extract} | tar --ignore-zeros -tf - > /dev/null; then
+		printOK
+	else
+		printFail
+		displayError "Archive verification failed: ${tarball_filename_fullpath}"
+	fi
 }
 
 # -----------------------------------------------------------------------------
@@ -2344,13 +2368,13 @@ main() {
 	case "${command}" in
 		help) cmd_help; exit "${E_OK}" ;;
 		"") display_usage; exit "${E_OK}" ;;
-		list|use|convert|export|delete|rename|rebase|download|notes|config) ;;
+		list|use|convert|export|verify|delete|rename|rebase|download|notes|config) ;;
 		*) display_usage; exit "${E_USAGE}" ;;
 	esac
 	check_vars "${command}"
 	set_output_folder
 	case "${command}" in
-		list|use|convert|export|delete|rename|rebase|notes) refresh_file_list ;;
+		list|use|convert|export|verify|delete|rename|rebase|notes) refresh_file_list ;;
 	esac
 
 	case "${command}" in
@@ -2358,6 +2382,7 @@ main() {
 		use)      cmd_use ;;
 		convert)  cmd_convert ;;
 		export)   cmd_export ;;
+		verify)   cmd_verify ;;
 		delete)   cmd_delete ;;
 		rename)   cmd_rename ;;
 		rebase)   cmd_rebase ;;

@@ -149,6 +149,7 @@ deletes the partial; the original stage is untouched.
 | `rebase <sel> <new>` | yes (`sudo -E`) | `use`, save to `<new>` (codec from its extension) |
 | `convert <sel> <fmt>` | no | Stream or copy next to the original |
 | `export <sel> <dir>` | no | Always xz; `<stem>-YYYYMMDD.txz` in an existing dir |
+| `verify <sel>` | no | Check compression and tar structure without extracting |
 | `delete` (`rm`) | no* | Stage + notes, after confirm |
 | `rename <sel> <new>` | no* | Stage + notes inside `TARBALL_FOLDER` |
 | `download <arch> [profile]` | no* | Official stage3 with verified signatures and checksum |
