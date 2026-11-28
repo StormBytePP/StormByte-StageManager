@@ -740,7 +740,7 @@ recompress_stage() {
 	dest_base="$(basename "${dest}")"
 	[[ -d "${dest_dir}" ]] || displayError "Destination folder does not exist: ${dest_dir}"
 
-	if [[ "${src}" == "${dest}" ]]; then
+	if [[ "${src}" == "${dest}" || ( -e "${dest}" && "${src}" -ef "${dest}" ) ]]; then
 		info "Convert" "source and destination are the same file — nothing to do"
 		return 0
 	fi
@@ -1246,7 +1246,7 @@ save_changes() {
 		tarball_output="$(basename "$1")"
 		set_compression_from_name "${tarball_output}"
 	else
-		output_folder="${TARBALL_FOLDER}"
+		output_folder="$(dirname "${tarball_filename_fullpath}")"
 		tarball_output="${tarball}"
 		set_codec_from_extension "${tarball_extension}"
 	fi
@@ -1354,7 +1354,7 @@ cmd_convert() {
 	set_compression "${parameters[2]}"
 	recompress_stage \
 		"${tarball_filename_fullpath}" \
-		"${TARBALL_FOLDER}/${tarball_output}" \
+		"$(dirname "${tarball_filename_fullpath}")/${tarball_output}" \
 		"${tarball_format}"
 }
 

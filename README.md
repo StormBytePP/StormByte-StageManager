@@ -153,6 +153,8 @@ deletes the partial; the original stage is untouched.
 \*Needs write access to `TARBALL_FOLDER`, not uid 0.
 
 `STORAGE_SYSTEM` / `STORAGE_SIZE` apply to `use` / `rebase` only.
+`use` saves to the selected archive; `convert` writes beside it, including
+for stages selected in subdirectories or by absolute path.
 If saving fails, the extracted tree is preserved and its path is shown.
 Recover tmpfs or zram data before unmounting or rebooting.
 

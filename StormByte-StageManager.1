@@ -507,6 +507,8 @@ data, optionally save the stage tarball, release shared FILE caches, and unlock.
 On exit from the chroot the user is prompted to save
 .B stage
 changes.
+Saving replaces the selected archive, including when it is outside
+.BR TARBALL_FOLDER .
 Compiler caches in FILE mode are packed by the last concurrent session
 regardless of that answer.
 If saving fails, the extracted tree is preserved and its path is reported.
