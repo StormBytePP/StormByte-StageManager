@@ -51,7 +51,14 @@ current_folder="${current_folder:-$(pwd)}"
 _env_tarball_folder="${TARBALL_FOLDER:-}"
 _env_storage_system="${STORAGE_SYSTEM:-}"
 _env_storage_size="${STORAGE_SIZE:-}"
-loadConfig
+if [[ -f "${workdir}/${self}.conf" || -f "/etc/conf.d/${self}.conf" ]]; then
+	loadConfig
+else
+	case "${1:-}" in
+		help|--version|-V|"") ;;
+		*) loadConfig ;;
+	esac
+fi
 
 # Env overrides (same spirit as StormByte-GitHub ROOT=/path …)
 [[ -n "${_env_tarball_folder}" ]] && TARBALL_FOLDER="${_env_tarball_folder}"
@@ -428,7 +435,7 @@ check_free_space() {
 help_list() {
 	printf "  ${_CLR_BOLD_WHITE}Usage${_CLR_RESET}\n"
 	printf "    ${_CLR_BOLD_GREEN}%s list${_CLR_RESET}\n\n" "${SCRIPT_NAME}"
-	printf "    Lists stages in ${_CLR_CYAN}%s${_CLR_RESET}\n" "${TARBALL_FOLDER}"
+	printf "    Lists stages in ${_CLR_CYAN}%s${_CLR_RESET}\n" "${TARBALL_FOLDER:-(unconfigured)}"
 	printf "    Columns: index, size, mtime, flags (notes/lock), filename.\n"
 	printf "    Other commands accept ${_CLR_YELLOW}index${_CLR_RESET} or ${_CLR_YELLOW}filename${_CLR_RESET}.\n"
 	printf "    Does not require root.\n\n"
