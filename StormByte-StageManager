@@ -698,25 +698,33 @@ set_and_check_file() {
 			"${SCRIPT_NAME} <cmd> <index|filename> …"
 
 		if [[ "${sel}" =~ ^[0-9]+$ ]]; then
-			if [[ -z "${file_list[${sel}]:-}" ]]; then
+			local index="${sel}" count="${#file_list[@]}"
+			while [[ "${#index}" -gt 1 && "${index:0:1}" == "0" ]]; do
+				index="${index:1}"
+			done
+			if [[ "${#index}" -gt "${#count}" ]] || (( 10#${index} >= count )); then
 				displayError "Index ${sel} is out of range (run: ${SCRIPT_NAME} list)"
 			fi
-			tarball_filename_fullpath="${file_list[${sel}]}"
+			tarball_filename_fullpath="${file_list[$((10#${index}))]}"
 		else
 			local root candidate="" f
 			root="$(cd "${TARBALL_FOLDER}" && pwd)"
 
 			if [[ "${sel}" == /* && -f "${sel}" ]]; then
 				candidate="${sel}"
-			elif [[ -f "${root}/${sel}" ]]; then
+			elif [[ "${sel}" == */* && -f "${root}/${sel}" ]]; then
 				candidate="${root}/${sel}"
-			else
+			elif [[ "${sel}" != */* ]]; then
 				for f in "${file_list[@]}"; do
-					if [[ "$(basename "${f}")" == "$(basename "${sel}")" ]]; then
+					if [[ "$(basename "${f}")" == "${sel}" ]]; then
+						[[ -z "${candidate}" ]] \
+							|| displayError "Ambiguous stage name: ${sel}; use a relative or absolute path"
 						candidate="${f}"
-						break
 					fi
 				done
+				if [[ -z "${candidate}" && -f "${root}/${sel}" ]]; then
+					candidate="${root}/${sel}"
+				fi
 			fi
 
 			[[ -n "${candidate}" && -f "${candidate}" ]] \

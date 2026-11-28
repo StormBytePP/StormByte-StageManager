@@ -121,6 +121,8 @@ Same flags and `TARBALL_FOLDER` survive. The new tarball is not left
 
 Index from `list` (0-based) or a filename (basename, path under
 `TARBALL_FOLDER`, or absolute).
+If a basename matches more than one stage, select it by relative or absolute
+path instead.
 
 | Codec | Written by convert | Also read |
 |-------|--------------------|-----------|

@@ -57,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - List notes for stages in subdirectories as well as the stage folder root.
 - Report note deletion and rename failures, and refuse to overwrite a stage or
   its notes if a rename destination appears concurrently.
+- Reject ambiguous stage basenames and resolve numeric indexes as decimal,
+  including indexes with leading zeroes.
 
 [Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/2.0.1...HEAD
 
