@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Extract the verified contents of signed Gentoo indexes and DIGESTS before
+  parsing them; GnuPG's `gpgv` verifies clear-signed files without writing them.
 - Preserve environment overrides across configuration loading; explicit
   `*_OVERRIDE` values take precedence, including in Bash completion.
 - Preserve the extracted stage, including its tmpfs or zram mount, when saving

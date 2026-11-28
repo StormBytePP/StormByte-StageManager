@@ -2224,6 +2224,17 @@ curl_retry() {
 	return 1
 }
 
+verify_signed_file() {
+	local input="$1" output="$2"
+	gpgv --quiet --keyring "${tmp_folder}/gentoo-release.gpg" "${input}" || return 1
+	if ! GNUPGHOME="${tmp_folder}" gpg --no-options --batch --quiet --no-default-keyring \
+		--keyring "${tmp_folder}/gentoo-release.gpg" --trust-model always \
+		--output "${output}" --decrypt "${input}" 2>"${tmp_folder}/gpg-decrypt.log"; then
+		cat "${tmp_folder}/gpg-decrypt.log" >&2
+		return 1
+	fi
+}
+
 # -----------------------------------------------------------------------------
 # Commands
 # -----------------------------------------------------------------------------
@@ -2340,14 +2351,13 @@ cmd_download() {
 		displayError "Could not read Gentoo release keys: ${GENTOO_RELEASE_KEYS}"
 	fi
 	printStep "Downloading stage information"
-	if ! curl_retry -o "${tmp_folder}/${stage_info_file}" "${stage_base_url}/${stage_info_file}"; then
+	if ! curl_retry --silent --show-error -o "${tmp_folder}/${stage_info_file}" "${stage_base_url}/${stage_info_file}"; then
 		printFail
 		delete_tmp_folder
 		displayError "Failed to download stage info"
 	fi
 	printOK
-	if ! gpgv --quiet --keyring "${tmp_folder}/gentoo-release.gpg" \
-		--output "${tmp_folder}/stage-info.verified" "${tmp_folder}/${stage_info_file}"; then
+	if ! verify_signed_file "${tmp_folder}/${stage_info_file}" "${tmp_folder}/stage-info.verified"; then
 		displayError "Stage information signature verification failed"
 	fi
 	stage_file="$(grep -m1 '^[^#].*\.tar\.xz' "${tmp_folder}/stage-info.verified" | awk '{print $1}')"
@@ -2377,13 +2387,12 @@ cmd_download() {
 	phase_end "Download"
 
 	printStep "Fetching DIGESTS"
-	if ! curl_retry --silent -o "${tmp_folder}/stage.DIGESTS" "${stage_base_url}/${stage_file}.DIGESTS"; then
+	if ! curl_retry --silent --show-error -o "${tmp_folder}/stage.DIGESTS" "${stage_base_url}/${stage_file}.DIGESTS"; then
 		printFail
 		displayError "Failed to download signed DIGESTS"
 	fi
 	printOK
-	if ! gpgv --quiet --keyring "${tmp_folder}/gentoo-release.gpg" \
-		--output "${tmp_folder}/stage.DIGESTS.verified" "${tmp_folder}/stage.DIGESTS"; then
+	if ! verify_signed_file "${tmp_folder}/stage.DIGESTS" "${tmp_folder}/stage.DIGESTS.verified"; then
 		displayError "DIGESTS signature verification failed"
 	fi
 
