@@ -1334,6 +1334,7 @@ save_changes() {
 	fi
 	if ! confirm_yes "Save changes?"; then
 		readonly_temp
+		_preserve_tmp=0
 		printf "  ${_CLR_DIM}No stage changes saved"
 		if [[ "${USE_CCACHE_FILE}" == "YES" || "${USE_SCCACHE_FILE:-NO}" == "YES" ]]; then
 			printf " (compiler caches still persist in FILE mode)"
@@ -1382,8 +1383,8 @@ cmd_use() {
 	prepare_cache
 	unpack_cache
 	mount_system
+	_preserve_tmp=1
 	if ! do_chroot; then
-		_preserve_tmp=1
 		displayError "Chroot exited unsuccessfully; preserving the extracted stage"
 	fi
 	show_ccache_stats
@@ -1434,8 +1435,8 @@ cmd_rebase() {
 	prepare_cache
 	unpack_cache
 	mount_system
+	_preserve_tmp=1
 	if ! do_chroot; then
-		_preserve_tmp=1
 		displayError "Chroot exited unsuccessfully; preserving the extracted stage"
 	fi
 	show_ccache_stats

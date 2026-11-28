@@ -48,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Allocate a private zram device through the kernel hot-add interface instead
   of resetting a device selected by a racy free-device lookup.
 - Report a nonzero chroot exit and retain the extracted tree for recovery.
+- Retain the stage after interruptions or post-chroot errors until the user
+  has explicitly discarded changes or successfully saved them.
 - Never overwrite or remove a pre-existing sccache sandbox configuration in a
   stage; remove only the temporary configuration created by this run.
 - Fall back to the standard `zstd` compressor when `pzstd` is unavailable.

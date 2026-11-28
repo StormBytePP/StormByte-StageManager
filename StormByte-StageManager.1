@@ -526,6 +526,8 @@ regardless of that answer.
 If saving fails, the extracted tree is preserved and its path is reported.
 For tmpfs and zram, recover the data before unmounting or rebooting.
 A nonzero chroot exit likewise preserves the tree and reports an error.
+Interruptions and errors after entering the chroot preserve the tree until
+changes are saved or explicitly discarded.
 .SS rebase
 .TP
 .B rebase \fI<index|filename> <new_file_name>

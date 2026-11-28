@@ -169,6 +169,8 @@ for stages selected in subdirectories or by absolute path.
 If saving fails, the extracted tree is preserved and its path is shown.
 Recover tmpfs or zram data before unmounting or rebooting.
 A nonzero chroot exit also preserves the tree and reports an error.
+Interruptions and errors after entering the chroot likewise preserve the tree
+until changes are saved or explicitly discarded.
 
 ---
 
