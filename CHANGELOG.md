@@ -43,6 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bind each shared cache workspace to its configured root and sidecar; reject
   mismatched sessions or abandoned mounted workspaces rather than mixing or
   deleting cache data. Abort if unpacking fails.
+- Reject shared cache workspace paths that overlap stages, lock metadata,
+  protected directories, or another shared workspace.
 - Surface cache pack, install and unmount failures and retain mounted workspaces
   for recovery; do not change ownership of sidecars not written by this run.
 - Check shared-cache locking and holder metadata operations and update holder

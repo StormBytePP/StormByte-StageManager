@@ -945,6 +945,30 @@ validate_safe_path() {
 	return 0
 }
 
+validate_cache_workspace() {
+	local name="$1" path="$2" resolved stages lock_dir
+	if [[ "${path}" != /* || "${path}" == *$'\n'* || "/${path}/" == *"/../"* ]]; then
+		echo "${_CLR_RED}  ✗${_CLR_RESET} ${name} must be an absolute path without traversal or newlines"
+		return 1
+	fi
+	resolved="$(realpath -m -- "${path}")" || return 1
+	stages="$(realpath -m -- "${TARBALL_FOLDER}")" || return 1
+	lock_dir="$(realpath -m -- "${CACHE_LOCK_DIR}")" || return 1
+	case "${resolved}" in
+		/|/tmp|/var|/usr|/etc|/home|/root|/run|/dev|/proc|/sys|/boot)
+			echo "${_CLR_RED}  ✗${_CLR_RESET} ${name} is a protected directory: ${resolved}"
+			return 1
+			;;
+	esac
+	if [[ "${stages}" == "${resolved}" || "${stages}" == "${resolved}/"* \
+		|| "${resolved}" == "${stages}/"* || "${lock_dir}" == "${resolved}" \
+		|| "${lock_dir}" == "${resolved}/"* ]]; then
+		echo "${_CLR_RED}  ✗${_CLR_RESET} ${name} overlaps the stage folder or cache lock directory"
+		return 1
+	fi
+	return 0
+}
+
 check_compression_levels() {
 	local errors=0
 	local lvl_name lvl
@@ -1108,6 +1132,34 @@ check_vars() {
 					echo "${_CLR_RED}  ✗${_CLR_RESET} SCCACHE_CACHE_SIZE (${SCCACHE_CACHE_SIZE}) > FILE workspace (${sccache_tmpfs})"
 					errors=1
 				fi
+			fi
+		fi
+	fi
+
+	if [[ "${SKIP_CACHE}" != "1" ]]; then
+		if [[ ( "${USE_CCACHE}" == "YES" && "${USE_CCACHE_FILE}" == "YES" ) \
+			|| ( "${USE_SCCACHE:-NO}" == "YES" && "${USE_SCCACHE_FILE}" == "YES" ) ]]; then
+			if [[ "${CACHE_LOCK_DIR}" != /* || "${CACHE_LOCK_DIR}" == *$'\n'* \
+				|| "/${CACHE_LOCK_DIR}/" == *"/../"* || "${CACHE_LOCK_DIR}" == "/" ]]; then
+				echo "${_CLR_RED}  ✗${_CLR_RESET} CACHE_LOCK_DIR must be a non-root absolute path without traversal or newlines"
+				errors=1
+			fi
+		fi
+		if [[ "${USE_CCACHE}" == "YES" && "${USE_CCACHE_FILE}" == "YES" ]]; then
+			validate_cache_workspace "CCACHE_SHARE_ROOT" "${CCACHE_SHARE_ROOT}" || errors=1
+		fi
+		if [[ "${USE_SCCACHE:-NO}" == "YES" && "${USE_SCCACHE_FILE}" == "YES" ]]; then
+			validate_cache_workspace "SCCACHE_SHARE_ROOT" "${SCCACHE_SHARE_ROOT}" || errors=1
+		fi
+		if [[ "${USE_CCACHE}" == "YES" && "${USE_CCACHE_FILE}" == "YES" \
+			&& "${USE_SCCACHE:-NO}" == "YES" && "${USE_SCCACHE_FILE}" == "YES" ]]; then
+			local ccache_root sccache_root
+			ccache_root="$(realpath -m -- "${CCACHE_SHARE_ROOT}")"
+			sccache_root="$(realpath -m -- "${SCCACHE_SHARE_ROOT}")"
+			if [[ "${ccache_root}" == "${sccache_root}" || "${ccache_root}" == "${sccache_root}/"* \
+				|| "${sccache_root}" == "${ccache_root}/"* ]]; then
+				echo "${_CLR_RED}  ✗${_CLR_RESET} Shared cache workspaces overlap"
+				errors=1
 			fi
 		fi
 	fi

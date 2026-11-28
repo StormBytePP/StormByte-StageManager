@@ -308,6 +308,8 @@ holder list.
 plus a holders file of live PIDs; dead PIDs are pruned.
 Concurrent sessions must use the same workspace root, sidecar and portage
 UID/GID.
+Workspace roots must not overlap stages, lock metadata, protected directories
+or one another.
 An abandoned mounted workspace is left intact for manual recovery.
 Packing or unmounting failures are reported and leave the workspace mounted.
 .IP \(bu 3
