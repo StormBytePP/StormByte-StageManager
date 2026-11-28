@@ -156,6 +156,7 @@ deletes the partial; the original stage is untouched.
 `use` saves to the selected archive; `convert` writes beside it, including
 for stages selected in subdirectories or by absolute path.
 `rebase` refuses to overwrite an existing destination.
+`download` also refuses to overwrite an existing stage.
 If saving fails, the extracted tree is preserved and its path is shown.
 Recover tmpfs or zram data before unmounting or rebooting.
 

@@ -565,9 +565,9 @@ Retries transient failures; verifies
 .B DIGESTS
 when available (SHA-512 preferred, else SHA-256).
 Writes into a temporary file and
-.B mv
-into
-.BR TARBALL_FOLDER .
+installs it into
+.B TARBALL_FOLDER
+without overwriting an existing file.
 Does not require root if that folder is writable.
 .PP
 Architectures and profiles match

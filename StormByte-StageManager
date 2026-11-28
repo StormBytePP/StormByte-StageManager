@@ -2111,10 +2111,15 @@ cmd_download() {
 	fi
 	local stage_basename
 	stage_basename="$(basename "${stage_file}")"
-	_partial_path="${tmp_folder}/${stage_basename}"
+	[[ ! -e "${TARBALL_FOLDER}/${stage_basename}" && ! -L "${TARBALL_FOLDER}/${stage_basename}" ]] \
+		|| displayError "Target already exists: ${TARBALL_FOLDER}/${stage_basename}"
+	_partial_path="$(mktemp -- "${TARBALL_FOLDER}/.${stage_basename}.download.XXXXXXXX")" \
+		|| displayError "Could not create download temporary in ${TARBALL_FOLDER}"
+	ln -s -- "${_partial_path}" "${tmp_folder}/${stage_basename}" \
+		|| displayError "Could not prepare download verification"
 	phase_start
 	printf "  ${_CLR_BOLD_CYAN}◆${_CLR_RESET} ${_CLR_WHITE}Downloading %s${_CLR_RESET} ${_CLR_DIM}…${_CLR_RESET}\n" "${stage_basename}"
-	if ! curl_retry -o "${tmp_folder}/${stage_basename}" "${stage_base_url}/${stage_file}"; then
+	if ! curl_retry -o "${_partial_path}" "${stage_base_url}/${stage_file}"; then
 		printf "  ${_CLR_BOLD_RED}✗ FAIL${_CLR_RESET}\n"
 		delete_tmp_folder
 		displayError "Failed to download ${stage_basename}"
@@ -2155,7 +2160,8 @@ cmd_download() {
 		printSkip "DIGESTS not available"
 	fi
 
-	run_step "Installing stage into ${TARBALL_FOLDER}" mv -- "${tmp_folder}/${stage_basename}" "${TARBALL_FOLDER}/${stage_basename}"
+	run_step "Installing stage into ${TARBALL_FOLDER}" ln -T -- "${_partial_path}" "${TARBALL_FOLDER}/${stage_basename}"
+	rm -- "${_partial_path}" || displayError "Could not remove temporary download: ${_partial_path}"
 	_partial_path=""
 	remember_artifact "${TARBALL_FOLDER}/${stage_basename}"
 	delete_tmp_folder

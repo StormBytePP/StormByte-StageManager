@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   treat an inability to inspect mounts as unsafe.
 - Exit with a signal-specific status after interruption instead of continuing
   execution after emergency cleanup.
+- Download to a unique destination-side temporary and refuse to overwrite an
+  existing stage, including one created while the download is running.
 
 [Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/2.0.1...HEAD
 
