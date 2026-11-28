@@ -84,6 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Display archive extraction and compression progress on separate lines from
+  their labels and completion messages.
 - Discover Gentoo download profiles from the mirror and prompt for missing
   architecture or profile arguments; retain existing aliases and complete
   published profiles dynamically.

@@ -1406,11 +1406,8 @@ compress_archive() {
 	cd "${tmp_folder}"
 	_partial_path="$(mktemp -- "${output_folder}/.${tarball_output}.compress.XXXXXXXX")" \
 		|| displayError "Could not create temporary archive in ${output_folder}"
-	printStep "Compressing to ${tarball_output}"
-	if "${tar_compress[@]}" | pv -s "$(du -sbl -- "${tmp_folder}" | awk '{print $1}')" | ${compress} > "${_partial_path}"; then
-		printOK
-	else
-		printFail
+	info "Compressing" "${tarball_output}"
+	if ! "${tar_compress[@]}" | pv -s "$(du -sbl -- "${tmp_folder}" | awk '{print $1}')" | ${compress} > "${_partial_path}"; then
 		displayError "Compression failed"
 	fi
 	chmod --reference="${tarball_filename_fullpath}" "${_partial_path}" \
@@ -2056,11 +2053,8 @@ unmount_system() {
 extract_archive() {
 	phase_start
 	cd "${tmp_folder}"
-	printStep "Extracting ${tarball}"
-	if pv "${tarball_filename_fullpath}" | ${extract} | "${tar_decompress[@]}"; then
-		printOK
-	else
-		printFail
+	info "Extracting" "${tarball}"
+	if ! pv "${tarball_filename_fullpath}" | ${extract} | "${tar_decompress[@]}"; then
 		displayError "Extraction failed: ${tarball}"
 	fi
 	phase_end "Extract"
