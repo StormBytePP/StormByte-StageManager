@@ -2,7 +2,7 @@
 
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![Language: Bash](https://img.shields.io/badge/language-Bash-4EAA25.svg)](https://www.gnu.org/software/bash/)
-[![Release](https://img.shields.io/badge/release-3.0.0-blue.svg)](https://github.com/StormBytePP/StormByte-StageManager/releases)
+[![Release](https://img.shields.io/badge/release-3.1.0-blue.svg)](https://github.com/StormBytePP/StormByte-StageManager/releases)
 [![helpers bash](https://img.shields.io/badge/functions.sh-%E2%89%A5%201.3.0-555)](https://github.com/StormBytePP/StormByte.Repository)
 
 CLI for Gentoo stage tarballs: list them, live inside one, save or throw the

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-11-28
+
 ### Added
 
 - Add unattended `update <stage> <portage|apt>` with save-on-success and
@@ -23,7 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   archive-detecting tools such as Buildah recognize newly saved and converted
   stages. Existing pzstd archives remain readable.
 
-[Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/3.0.0...HEAD
+[Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/3.1.0...HEAD
+[3.1.0]: https://github.com/StormBytePP/StormByte-StageManager/compare/3.0.0...3.1.0
 
 ## [3.0.0] - 2026-11-28
 
