@@ -117,7 +117,7 @@ readonly _SCCACHE_SANDBOX_D="/etc/sandbox.d/80stormbyte-sccache"
 ccache_file="${TARBALL_FOLDER}/ccache.tbz2"
 sccache_file="${TARBALL_FOLDER}/sccache.tbz2"
 
-tar_compress="tar -cpf - . --numeric-owner --acls --xattrs --xattrs-include='*.*' --ignore-failed-read"
+tar_compress="tar -cpf - . --numeric-owner --acls --xattrs --xattrs-include='*.*'"
 tar_decompress="tar -xpf - --numeric-owner --acls --xattrs"
 
 if [[ -f /usr/bin/pigz ]]; then
