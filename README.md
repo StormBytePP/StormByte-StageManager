@@ -155,6 +155,7 @@ deletes the partial; the original stage is untouched.
 | `notes list` / `notes <sel> edit\|delete` | no | Sidecar `.notes` |
 | `config` | no | Resolved paths and flags |
 | `help` / `help <cmd>` / `--version` | no | Built-in text |
+| `--print-tarball-folder` | no | Print the resolved stage folder for scripts and completion |
 
 \*Needs write access to `TARBALL_FOLDER`, not uid 0.
 

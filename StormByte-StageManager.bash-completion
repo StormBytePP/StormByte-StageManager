@@ -1,39 +1,10 @@
 # Bash completion for StormByte-StageManager 2.0.0
 # Install to: /usr/share/bash-completion/completions/StormByte-StageManager
 
-_sbsm_get_config_value() {
-	local key="$1"
-	local config_file=""
-
-	local script_path
-	script_path="$(command -v StormByte-StageManager 2>/dev/null)"
-	if [[ -n "$script_path" ]]; then
-		local script_dir="${script_path%/*}"
-		if [[ -f "${script_dir}/StormByte-StageManager.conf" ]]; then
-			config_file="${script_dir}/StormByte-StageManager.conf"
-		fi
-	fi
-	if [[ -z "$config_file" && -f "/etc/conf.d/StormByte-StageManager.conf" ]]; then
-		config_file="/etc/conf.d/StormByte-StageManager.conf"
-	fi
-
-	[[ -z "$config_file" ]] && return
-
-	local raw
-	raw=$(grep -E "^[[:space:]]*${key}=" "$config_file" 2>/dev/null | head -1 | cut -d'=' -f2-)
-	raw="${raw#"${raw%%[! ]*}"}"
-	raw="${raw%"${raw##*[! ]}"}"
-	raw="${raw#[\"\']}"
-	raw="${raw%[\"\']}"
-	printf '%s' "$raw"
-}
-
 _sbsm_tarball_folder() {
-	local folder
-	folder="$(_sbsm_get_config_value TARBALL_FOLDER)"
-	[[ -n "${TARBALL_FOLDER:-}" ]] && folder="${TARBALL_FOLDER}"
-	[[ -n "${TARBALL_FOLDER_OVERRIDE:-}" ]] && folder="${TARBALL_FOLDER_OVERRIDE}"
-	printf '%s' "$folder"
+	local script_path
+	script_path="$(command -v StormByte-StageManager 2>/dev/null)" || return
+	"${script_path}" --print-tarball-folder
 }
 
 # Relative paths under TARBALL_FOLDER (same set the CLI lists).
@@ -46,41 +17,47 @@ _sbsm_stage_names() {
 	find "$tarball_folder" -type f \
 		-iregex '.*\.\(tar\.gz\|tgz\|tgzip\|tar\.bz2\|tbz2\|tbzip2\|tar\.xz\|txz\|tar\.zstd\|tar\.zst\|tzstd\|tzd\)$' \
 		! -name 'ccache.tbz2' ! -name 'sccache.tbz2' \
-		-printf '%P\n' 2>/dev/null | sort
-}
-
-_sbsm_get_index_count() {
-	local names
-	names="$(_sbsm_stage_names)"
-	[[ -z "$names" ]] && { printf '0'; return; }
-	printf '%s\n' "$names" | wc -l
-}
-
-_sbsm_index_words() {
-	local count i words=""
-	count="$(_sbsm_get_index_count)"
-	[[ -z "$count" || "$count" -eq 0 ]] && return
-	for (( i = 0; i < count; i++ )); do
-		words+="$i "
-	done
-	printf '%s' "$words"
+		-printf '%P\0' 2>/dev/null | sort -z
 }
 
 _sbsm_complete_stage() {
-	local idx_words
+	local i name
 	local -a names
-	idx_words="$(_sbsm_index_words)"
-	mapfile -t names < <(_sbsm_stage_names)
-	COMPREPLY=( $(compgen -W "${idx_words} ${names[*]}" -- "$cur") )
+	mapfile -d '' -t names < <(_sbsm_stage_names)
+	COMPREPLY=()
+	for (( i = 0; i < ${#names[@]}; i++ )); do
+		[[ "${i}" == "${cur}"* ]] && COMPREPLY+=("${i}")
+	done
+	for name in "${names[@]}"; do
+		[[ "${name}" == "${cur}"* ]] && COMPREPLY+=("${name}")
+	done
+	compopt -o filenames 2>/dev/null || true
+}
+
+_sbsm_complete_new_stage() {
+	local prefix suffix ext
+	[[ -n "${cur}" ]] || return
+	if [[ "${cur}" == *.* ]]; then
+		prefix="${cur%.*}"
+		suffix="${cur##*.}"
+	else
+		prefix="${cur}"
+		suffix=""
+	fi
+	[[ -n "${prefix}" ]] || return
+	COMPREPLY=()
+	for ext in tgzip tbzip2 txz tzd; do
+		[[ "${ext}" == "${suffix}"* ]] && COMPREPLY+=("${prefix}.${ext}")
+	done
+	compopt -o filenames 2>/dev/null || true
 }
 
 _StormByte_StageManager() {
 	local cur prev words cword
 	_init_completion || return
 
-	local commands="list ls use rebase convert export delete rm rename download help notes config --version"
+	local commands="list ls use rebase convert export delete rm rename download help notes config --version --print-tarball-folder"
 	local compression_formats="gzip bzip2 xz zstd"
-	local short_exts="tgzip tbzip2 txz tzd"
 	local arches="i486 i686 amd64 x32"
 	local help_topics="list use rebase convert export delete rename download notes config compression"
 	local notes_subcommands="edit delete list"
@@ -106,11 +83,8 @@ _StormByte_StageManager() {
 					_sbsm_complete_stage
 					;;
 				notes)
-					local idx_words
-					local -a names
-					idx_words="$(_sbsm_index_words)"
-					mapfile -t names < <(_sbsm_stage_names)
-					COMPREPLY=( $(compgen -W "list ${idx_words} ${names[*]}" -- "$cur") )
+					_sbsm_complete_stage
+					[[ "list" == "${cur}"* ]] && COMPREPLY+=("list")
 					;;
 				download)
 					COMPREPLY=( $(compgen -W "$arches" -- "$cur") )
@@ -122,14 +96,8 @@ _StormByte_StageManager() {
 			;;
 		3)
 			case "$cmd" in
-				rebase)
-					COMPREPLY=( $(compgen -W "$short_exts" -- "$cur") )
-					compopt -o nospace 2>/dev/null || true
-					;;
-				rename)
-					local -a tarballs
-					mapfile -t tarballs < <(_sbsm_stage_names)
-					COMPREPLY=( $(compgen -W "${tarballs[*]}" -- "$cur") )
+				rebase|rename)
+					_sbsm_complete_new_stage
 					;;
 				convert)
 					COMPREPLY=( $(compgen -W "$compression_formats" -- "$cur") )

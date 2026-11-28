@@ -65,6 +65,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Initialize FILE cache permissions only when creating the workspace; reject
   concurrent stages with different portage UID/GID instead of repeatedly
   changing ownership beneath running sessions.
+- Resolve completion paths through `--print-tarball-folder`, scan stages once,
+  preserve filenames with spaces and complete destination extensions.
 
 [Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/2.0.1...HEAD
 

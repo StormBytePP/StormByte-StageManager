@@ -351,6 +351,7 @@ ${_CLR_BOLD_WHITE}Global environment${_CLR_RESET}
 ${_CLR_DIM}→${_CLR_RESET} ${_CLR_BOLD_GREEN}${SCRIPT_NAME} help <command>${_CLR_RESET}
 ${_CLR_DIM}→${_CLR_RESET} ${_CLR_BOLD_GREEN}${SCRIPT_NAME} help compression${_CLR_RESET}
 ${_CLR_DIM}→${_CLR_RESET} ${_CLR_BOLD_GREEN}${SCRIPT_NAME} --version${_CLR_RESET}
+${_CLR_DIM}→${_CLR_RESET} ${_CLR_BOLD_GREEN}${SCRIPT_NAME} --print-tarball-folder${_CLR_RESET}
 
 EOF
 }
@@ -2322,6 +2323,10 @@ cmd_config() {
 main() {
 	if [[ "${1:-}" == "--version" || "${1:-}" == "-V" ]]; then
 		printf '%s %s\n' "${SCRIPT_NAME}" "${STORMBYTE_STAGEMANAGER_VERSION}"
+		exit "${E_OK}"
+	fi
+	if [[ "${1:-}" == "--print-tarball-folder" ]]; then
+		printf '%s\n' "${TARBALL_FOLDER}"
 		exit "${E_OK}"
 	fi
 
