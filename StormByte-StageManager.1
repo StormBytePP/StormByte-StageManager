@@ -492,11 +492,21 @@ Different codecs stream
 onto a unique temporary file and atomically installs it without overwriting an
 existing destination. Ctrl-C deletes the partial only.
 .PP
+New zstd archives use multithreaded
+.B zstd
+and start with the standard zstd frame magic for archive detection.
+Archives previously made with
+.B pzstd
+remain readable, but a same-codec copy does not rewrite them. Convert to
+another codec and then back to zstd to rewrite one. Rename the intermediate
+archive first if the original already has the destination
+.B tzd
+name; convert does not overwrite existing archives.
+.PP
 Parallel tools are used when present
 .RB ( pigz ,
 .BR lbzip2 ,
-.BR pxz ,
-.BR pzstd ).
+.BR pxz ).
 .B pv
 is required for chroot workflows and stream recompression, but not for
 same-codec copies or commands that do not use it.

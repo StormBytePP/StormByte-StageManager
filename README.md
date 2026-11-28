@@ -76,7 +76,7 @@ stream recompression, not for listing, notes, help, downloads, or same-codec
 copies. `download` also requires `curl`, `gpg`, `gpgv`, SHA-512/SHA-256 utilities, and a
 trusted Gentoo release key file installed locally.
 
-**Recommended:** `pigz`, `lbzip2`, `pxz`, `pzstd`, `zramctl`, `sudo`.
+**Recommended:** `pigz`, `lbzip2`, `pxz`, `zramctl`, `sudo`.
 `ccache` / `sccache` only need to exist *inside the stage* if you enable them.
 
 ```bash
@@ -132,6 +132,13 @@ path instead.
 | zstd  | `.tzd`             | `.tzstd` `.tar.zst` `.tar.zstd` |
 
 `ccache.tbz2` / `sccache.tbz2` are sidecars, never stages.
+
+New zstd archives use multithreaded `zstd` and start with the standard zstd
+frame magic, so tools such as Buildah can detect them. Existing archives made
+with `pzstd` remain readable; a same-codec copy does not change their format.
+To rewrite one, convert it to another codec and then back to zstd.
+Rename the intermediate archive first if the original already has the
+destination `.tzd` name; existing archives are never overwritten by `convert`.
 
 `convert` takes a **format name** (`gzip` `bzip2` `xz` `zstd`), not an
 extension. `export` always uses xz. Same codec as the source → copy

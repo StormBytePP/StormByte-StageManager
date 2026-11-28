@@ -177,11 +177,7 @@ if [[ -f /usr/bin/pxz ]]; then
 else
 	xz="xz -${XZ_COMPRESSION_LEVEL}T0 -c"
 fi
-if command -v pzstd >/dev/null 2>&1; then
-	zstd="pzstd -${ZSTD_COMPRESSION_LEVEL}q -c"
-else
-	zstd="zstd -${ZSTD_COMPRESSION_LEVEL} -T0 -q -c"
-fi
+zstd="zstd -${ZSTD_COMPRESSION_LEVEL} -T0 -q -c"
 
 # -----------------------------------------------------------------------------
 # Emergency cleanup
