@@ -81,6 +81,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   preserve filenames with spaces and complete destination extensions.
 - Update dependency, conversion and export documentation to match their
   actual command requirements and atomic installation behavior.
+- Refresh the CLI output with consistent labels, compact headers, clearer
+  diagnostics on stderr, and restrained color that is disabled for redirected
+  output or when `NO_COLOR` is set.
 
 ### Added
 

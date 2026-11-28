@@ -268,6 +268,7 @@ BIND mode is the other exclusive: host directory, no sidecar.
 |----------|--------|
 | `DRY_RUN=1` | Print what would happen |
 | `FORCE=1` | Skip `[y/N]` (`CONFIRM=1` for `confirm_yes`) |
+| `NO_COLOR=1` | Disable ANSI colors; redirected output is also uncolored |
 | `SKIP_CACHE=1` | No FILE acquire/pack |
 | `TARBALL_FOLDER=/path` | Override conf |
 | `STORAGE_SYSTEM=` / `STORAGE_SIZE=` | Override backend (`use`/`rebase`) |
