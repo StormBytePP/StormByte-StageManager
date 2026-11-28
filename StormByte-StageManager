@@ -102,6 +102,7 @@ _did_lock=0
 _did_tmp=0
 _did_zram=0
 _preserve_tmp=0
+_save_new=0
 _partial_path=""
 _owned_artifacts=()
 
@@ -1216,8 +1217,14 @@ compress_archive() {
 	_partial_path="${output_folder}/.${tarball_output}.compress"
 	handleCommandWithOutput "${tar_compress} | pv -s \$(du -sbl ${tmp_folder} | awk '{print \$1}') | ${compress} > ${_partial_path}" \
 		"Compressing to ${tarball_output}"
-	mv "${_partial_path}" "${output_folder}/${tarball_output}" \
-		|| displayError "Could not install saved stage: ${output_folder}/${tarball_output}"
+	if [[ "${_save_new}" -eq 1 ]]; then
+		ln -T -- "${_partial_path}" "${output_folder}/${tarball_output}" \
+			|| displayError "Could not install new stage (destination may already exist): ${output_folder}/${tarball_output}"
+		rm -- "${_partial_path}" || displayError "Could not remove temporary archive: ${_partial_path}"
+	else
+		mv -- "${_partial_path}" "${output_folder}/${tarball_output}" \
+			|| displayError "Could not install saved stage: ${output_folder}/${tarball_output}"
+	fi
 	_partial_path=""
 	remember_artifact "${output_folder}/${tarball_output}"
 	phase_end "Compress"
@@ -1242,10 +1249,12 @@ save_changes() {
 		return 0
 	fi
 	if [[ "$#" -ge 1 && -n "${1:-}" ]]; then
+		_save_new=1
 		output_folder="$(dirname "$1")"
 		tarball_output="$(basename "$1")"
 		set_compression_from_name "${tarball_output}"
 	else
+		_save_new=0
 		output_folder="$(dirname "${tarball_filename_fullpath}")"
 		tarball_output="${tarball}"
 		set_codec_from_extension "${tarball_extension}"
@@ -1307,6 +1316,11 @@ cmd_rebase() {
 	[[ -n "${parameters[2]:-}" ]] || usage_error "Missing new filename" \
 		"${SCRIPT_NAME} rebase <index|file> <new_file_name>"
 	set_and_check_file
+	local destination="${TARBALL_FOLDER}/$(basename "${parameters[2]}")"
+	[[ ! -e "${destination}" && ! -L "${destination}" ]] \
+		|| displayError "Target already exists: ${destination}"
+	( set_compression_from_name "${destination}" ) \
+		|| displayError "Invalid rebase destination: ${destination}"
 	check_free_space
 	if [[ "${DRY_RUN}" == "1" ]]; then
 		log "  [dry-run] would rebase ${tarball} → ${parameters[2]}"
@@ -1336,7 +1350,7 @@ cmd_rebase() {
 	unmount_distfiles
 	unmount_pkg
 	clean_stage
-	save_changes "${TARBALL_FOLDER}/$(basename "${parameters[2]}")"
+	save_changes "${destination}"
 	cache_release
 	if [[ -f "${ccache_file}" ]]; then remember_artifact "${ccache_file}"; fi
 	if [[ -f "${sccache_file}" ]]; then remember_artifact "${sccache_file}"; fi

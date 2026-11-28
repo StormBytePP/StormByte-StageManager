@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fails and report its recovery path instead of deleting unsaved work.
 - Save `use` changes to the selected archive and write `convert` output beside
   it, including for stages in subdirectories or outside the stage folder.
+- Reject existing `rebase` destinations before entering the chroot and install
+  the new archive without overwriting a destination created concurrently.
 
 [Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/2.0.1...HEAD
 
