@@ -71,6 +71,8 @@ On Gentoo the ebuild already drops the binary, conf.d file and completion.
 
 **Required:** `bash`, `tar`, `curl`, `find`, `pv`, `flock` (util-linux),
 **StormByte-functions-bash ≥ 1.3.0**.
+`pv` is required for chroot workflows and stream recompression, not for
+listing, notes, help, downloads, or same-codec copies.
 `download` also requires `gpg`, `gpgv`, SHA-512/SHA-256 utilities, and a
 trusted Gentoo release key file installed locally.
 

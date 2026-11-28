@@ -494,7 +494,8 @@ Parallel tools are used when present
 .BR pxz ,
 .BR pzstd ).
 .B pv
-is required.
+is required for chroot workflows and stream recompression, but not for
+same-codec copies or commands that do not use it.
 .SH COMMANDS
 .SS list (alias: ls)
 .TP

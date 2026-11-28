@@ -813,6 +813,7 @@ recompress_stage() {
 		label="Copy"
 	else
 		set_decompression "${tarball_extension}"
+		require_pv
 		case "${dest_fmt}" in
 			gzip)  compress="${gzip}" ;;
 			bzip2) compress="${bzip2}" ;;
@@ -885,12 +886,54 @@ validate_safe_path() {
 	return 0
 }
 
-# @brief Validate every conf key. STORAGE_SYSTEM=auto is resolved here.
-# @note convert/export never call mount_temp; they still pass this check so
-#       a broken conf fails the same way as use. Sidecar paths are refreshed
-#       after TARBALL_FOLDER is known good. Keys themselves are unchanged.
-check_vars() {
+check_compression_levels() {
 	local errors=0
+	local lvl_name lvl
+	for lvl_name in GZIP_COMPRESSION_LEVEL BZIP_COMPRESSION_LEVEL XZ_COMPRESSION_LEVEL; do
+		lvl="${!lvl_name}"
+		if ! [[ "${lvl}" =~ ^[1-9]$ ]]; then
+			echo "${_CLR_RED}  ✗${_CLR_RESET} ${lvl_name} must be 1–9"
+			errors=1
+		fi
+	done
+	if ! [[ "${ZSTD_COMPRESSION_LEVEL}" =~ ^[0-9]+$ ]] \
+		|| [[ "${ZSTD_COMPRESSION_LEVEL}" -lt 1 || "${ZSTD_COMPRESSION_LEVEL}" -gt 19 ]]; then
+		echo "${_CLR_RED}  ✗${_CLR_RESET} ZSTD_COMPRESSION_LEVEL must be 1–19"
+		errors=1
+	fi
+	return "${errors}"
+}
+
+# @brief Validate configuration required by the selected command.
+check_vars() {
+	local errors=0 command="${1:-}"
+
+	if [[ -z "${TARBALL_FOLDER}" ]]; then
+		echo "${_CLR_RED}  ✗${_CLR_RESET} TARBALL_FOLDER is empty"
+		errors=1
+	elif ! validate_safe_path "TARBALL_FOLDER" "${TARBALL_FOLDER}"; then
+		errors=1
+	elif [[ ! -d "${TARBALL_FOLDER}" ]]; then
+		echo "${_CLR_RED}  ✗${_CLR_RESET} TARBALL_FOLDER does not exist: ${TARBALL_FOLDER}"
+		errors=1
+	fi
+	[[ "${errors}" -eq 0 ]] || displayError "Configuration validation failed"
+
+	case "${command}" in
+		notes)
+			if [[ "${parameters[2]:-}" == "edit" ]]; then
+				[[ -x "${TARBALL_NOTE_EDITOR}" ]] || displayError "TARBALL_NOTE_EDITOR is not executable: ${TARBALL_NOTE_EDITOR}"
+				[[ "${DETACH_NOTE_EDITOR}" == "YES" || "${DETACH_NOTE_EDITOR}" == "NO" ]] \
+					|| displayError "DETACH_NOTE_EDITOR must be YES or NO"
+			fi
+			return 0
+			;;
+		list|delete|rename|download|config) return 0 ;;
+		convert|export)
+			check_compression_levels || displayError "Configuration validation failed"
+			return 0
+			;;
+	esac
 
 	if [[ "${STORAGE_SYSTEM}" == "auto" ]]; then
 		if [[ -e /dev/zram0 ]] || command -v zramctl >/dev/null 2>&1; then
@@ -926,37 +969,7 @@ check_vars() {
 		esac
 	fi
 
-	if [[ -z "${TARBALL_FOLDER}" ]]; then
-		echo "${_CLR_RED}  ✗${_CLR_RESET} TARBALL_FOLDER is empty"
-		errors=1
-	elif ! validate_safe_path "TARBALL_FOLDER" "${TARBALL_FOLDER}"; then
-		errors=1
-	elif [[ ! -d "${TARBALL_FOLDER}" ]]; then
-		echo "${_CLR_RED}  ✗${_CLR_RESET} TARBALL_FOLDER does not exist: ${TARBALL_FOLDER}"
-		errors=1
-	fi
-
-	if [[ ! -f "${TARBALL_NOTE_EDITOR}" ]]; then
-		echo "${_CLR_RED}  ✗${_CLR_RESET} TARBALL_NOTE_EDITOR not found: ${TARBALL_NOTE_EDITOR}"
-		errors=1
-	fi
-	if [[ "${DETACH_NOTE_EDITOR}" != "NO" && "${DETACH_NOTE_EDITOR}" != "YES" ]]; then
-		echo "${_CLR_RED}  ✗${_CLR_RESET} DETACH_NOTE_EDITOR must be YES or NO"
-		errors=1
-	fi
-
-	for lvl_name in GZIP_COMPRESSION_LEVEL BZIP_COMPRESSION_LEVEL XZ_COMPRESSION_LEVEL; do
-		local lvl="${!lvl_name}"
-		if ! [[ "${lvl}" =~ ^[1-9]$ ]]; then
-			echo "${_CLR_RED}  ✗${_CLR_RESET} ${lvl_name} must be 1–9"
-			errors=1
-		fi
-	done
-	if ! [[ "${ZSTD_COMPRESSION_LEVEL}" =~ ^[0-9]+$ ]] \
-		|| [[ "${ZSTD_COMPRESSION_LEVEL}" -lt 1 || "${ZSTD_COMPRESSION_LEVEL}" -gt 19 ]]; then
-		echo "${_CLR_RED}  ✗${_CLR_RESET} ZSTD_COMPRESSION_LEVEL must be 1–19"
-		errors=1
-	fi
+	check_compression_levels || errors=1
 
 	if [[ "${USE_CCACHE}" != "NO" && "${USE_CCACHE}" != "YES" ]]; then
 		echo "${_CLR_RED}  ✗${_CLR_RESET} USE_CCACHE must be YES or NO"
@@ -1055,21 +1068,21 @@ check_vars() {
 		echo "${_CLR_RED}  ✗${_CLR_RESET} PKG_DIR empty"; errors=1
 	elif ! validate_safe_path "PKG_DIR" "${PKG_DIR}"; then
 		errors=1
-	elif [[ ! -d "${PKG_DIR}" ]]; then
+	elif [[ "${USE_PKG_BIND}" == "YES" && ! -d "${PKG_DIR}" ]]; then
 		echo "${_CLR_RED}  ✗${_CLR_RESET} PKG_DIR does not exist: ${PKG_DIR}"; errors=1
 	fi
 	if [[ -z "${DISTFILES_DIR}" ]]; then
 		echo "${_CLR_RED}  ✗${_CLR_RESET} DISTFILES_DIR empty"; errors=1
 	elif ! validate_safe_path "DISTFILES_DIR" "${DISTFILES_DIR}"; then
 		errors=1
-	elif [[ ! -d "${DISTFILES_DIR}" ]]; then
+	elif [[ "${USE_DISTFILES_BIND}" == "YES" && ! -d "${DISTFILES_DIR}" ]]; then
 		echo "${_CLR_RED}  ✗${_CLR_RESET} DISTFILES_DIR does not exist: ${DISTFILES_DIR}"; errors=1
 	fi
 	if [[ -z "${REPOS_DIR}" ]]; then
 		echo "${_CLR_RED}  ✗${_CLR_RESET} REPOS_DIR empty"; errors=1
 	elif ! validate_safe_path "REPOS_DIR" "${REPOS_DIR}"; then
 		errors=1
-	elif [[ ! -d "${REPOS_DIR}" ]]; then
+	elif [[ "${USE_REPOS_BIND}" == "YES" && ! -d "${REPOS_DIR}" ]]; then
 		echo "${_CLR_RED}  ✗${_CLR_RESET} REPOS_DIR does not exist: ${REPOS_DIR}"; errors=1
 	fi
 
@@ -1327,6 +1340,7 @@ cmd_use() {
 		log "  [dry-run] would lock, extract, mount, chroot, save, unlock"
 		return 0
 	fi
+	require_pv
 	do_lock
 	create_tmp_folder
 	mount_temp
@@ -1378,6 +1392,7 @@ cmd_rebase() {
 		log "  [dry-run] would rebase ${tarball} → ${parameters[2]}"
 		return 0
 	fi
+	require_pv
 	do_lock
 	create_tmp_folder
 	mount_temp
@@ -2304,16 +2319,24 @@ main() {
 		parameters=("$@")
 	fi
 
-	display_header
-	check_vars
-	set_output_folder
-	refresh_file_list
-	require_pv
-
 	local command="${parameters[0]:-}"
 	case "${command}" in
 		ls) command="list" ;;
 		rm) command="delete" ;;
+	esac
+
+	display_header
+	case "${command}" in
+		help) cmd_help; exit "${E_OK}" ;;
+		"") display_usage; exit "${E_OK}" ;;
+		list|use|convert|export|delete|rename|rebase|download|notes|config) ;;
+		*) display_usage; exit "${E_USAGE}" ;;
+	esac
+	check_vars "${command}"
+	set_output_folder
+	case "${command}" in
+		list|use|convert|export|delete|rename|rebase) refresh_file_list ;;
+		notes) [[ "${parameters[1]:-}" == "list" ]] || refresh_file_list ;;
 	esac
 
 	case "${command}" in
@@ -2325,17 +2348,8 @@ main() {
 		rename)   cmd_rename ;;
 		rebase)   cmd_rebase ;;
 		download) cmd_download ;;
-		help)     cmd_help ;;
 		notes)    cmd_notes ;;
 		config)   cmd_config ;;
-		"")
-			display_usage
-			exit "${E_OK}"
-			;;
-		*)
-			display_usage
-			exit "${E_USAGE}"
-			;;
 	esac
 	exit "${E_OK}"
 }
