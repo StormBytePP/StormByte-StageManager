@@ -38,6 +38,11 @@ else
 	exit "${E_RUNTIME}"
 fi
 
+displayError() {
+	printf "  ${_CLR_BOLD_RED}ERROR${_CLR_RESET} ${_CLR_DIM}│${_CLR_RESET} %s\n" "$1" >&2
+	exit "${E_RUNTIME}"
+}
+
 require_version "${STORMBYTE_FUNCTIONS_VERSION}" "${REQUIRE_STORMBYTE_FUNCTIONS}" "StormByte functions"
 
 # functions.sh sets: workdir, self, parameters, current_dir
