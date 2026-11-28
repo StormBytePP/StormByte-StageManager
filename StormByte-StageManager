@@ -1437,7 +1437,17 @@ save_changes() {
 		log "  [dry-run] would prompt to save changes"
 		return 0
 	fi
-	if ! confirm_yes "Save changes?"; then
+	local decision="${2:-ask}"
+	if [[ "${decision}" == "ask" ]]; then
+		if confirm_yes "Save changes?"; then
+			decision="save"
+		else
+			decision="discard"
+		fi
+	fi
+	[[ "${decision}" == "save" || "${decision}" == "discard" ]] \
+		|| displayError "Invalid stage save decision: ${decision}"
+	if [[ "${decision}" == "discard" ]]; then
 		readonly_temp
 		_preserve_tmp=0
 		printf "  ${_UI_DIM}No stage changes saved"
@@ -1464,8 +1474,32 @@ save_changes() {
 	_preserve_tmp=0
 }
 
+run_chroot_and_choose_save() {
+	local status=0 answer
+	do_chroot || status=$?
+	REPLY="ask"
+	(( status == 0 )) && return 0
+
+	warn "Chroot shell exited with status ${status}; this may be the last command's status"
+	if [[ "${CONFIRM:-0}" == "1" || "${SM_CONFIRM:-0}" == "1" ]]; then
+		REPLY="save"
+		return 0
+	fi
+	is_tty || displayError "Cannot ask whether to save; preserving the extracted stage"
+	while true; do
+		printf '  Save changes? [y/N] '
+		IFS= read -r answer || displayError "No response; preserving the extracted stage"
+		case "${answer,,}" in
+			y|yes) REPLY="save"; return 0 ;;
+			n|no|"") REPLY="discard"; return 0 ;;
+			*) warn "Please answer yes or no" ;;
+		esac
+	done
+}
+
 # @brief use: lock, extract, chroot, optional save. Requires root (sudo -E).
 cmd_use() {
+	local save_decision
 	require_root
 	set_and_check_file
 	check_free_space
@@ -1490,9 +1524,8 @@ cmd_use() {
 	unpack_cache
 	mount_system
 	_preserve_tmp=1
-	if ! do_chroot; then
-		displayError "Chroot exited unsuccessfully; preserving the extracted stage"
-	fi
+	run_chroot_and_choose_save
+	save_decision="${REPLY}"
 	show_ccache_stats
 	show_sccache_stats
 	stop_sccache_server
@@ -1507,7 +1540,7 @@ cmd_use() {
 		&& displayError "Stage mounts remain; preserving the extracted tree"
 	assert_stage_paths
 	clean_stage
-	save_changes
+	save_changes "" "${save_decision}"
 	cache_release || displayError "Could not release shared caches; workspaces were retained"
 	chown_owned_artifacts
 	unmount_temp
@@ -1517,6 +1550,7 @@ cmd_use() {
 
 # @brief rebase: same as use, save target is parameters[2] (need not exist).
 cmd_rebase() {
+	local save_decision
 	require_root
 	[[ -n "${parameters[2]:-}" ]] || usage_error "Missing new filename" \
 		"${SCRIPT_NAME} rebase <index|file> <new_file_name>"
@@ -1546,9 +1580,8 @@ cmd_rebase() {
 	unpack_cache
 	mount_system
 	_preserve_tmp=1
-	if ! do_chroot; then
-		displayError "Chroot exited unsuccessfully; preserving the extracted stage"
-	fi
+	run_chroot_and_choose_save
+	save_decision="${REPLY}"
 	show_ccache_stats
 	show_sccache_stats
 	stop_sccache_server
@@ -1563,7 +1596,7 @@ cmd_rebase() {
 		&& displayError "Stage mounts remain; preserving the extracted tree"
 	assert_stage_paths
 	clean_stage
-	save_changes "${destination}"
+	save_changes "${destination}" "${save_decision}"
 	cache_release || displayError "Could not release shared caches; workspaces were retained"
 	chown_owned_artifacts
 	unmount_temp

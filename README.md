@@ -176,7 +176,8 @@ The mirror's directory listing is only used for discovery: the selected index
 and DIGESTS must still have valid Gentoo signatures.
 If saving fails, the extracted tree is preserved and its path is shown.
 Recover tmpfs or zram data before unmounting or rebooting.
-A nonzero chroot exit also preserves the tree and reports an error.
+A nonzero shell exit is reported and still offers to save or discard changes;
+if no answer is possible, the extracted tree is preserved.
 Interruptions and errors after entering the chroot likewise preserve the tree
 until changes are saved or explicitly discarded.
 

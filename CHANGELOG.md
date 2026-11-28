@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Offer to save or discard changes after a nonzero chroot shell exit instead
+  of treating the last command's status as a failed chroot; preserve the tree
+  if a decision cannot be obtained.
 - Stop advertising Gentoo stage profiles whose indexes are not currently published,
   and report those profiles as unavailable instead of retrying a 404.
 - Extract the verified contents of signed Gentoo indexes and DIGESTS before
@@ -63,7 +66,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   deletion errors.
 - Allocate a private zram device through the kernel hot-add interface instead
   of resetting a device selected by a racy free-device lookup.
-- Report a nonzero chroot exit and retain the extracted tree for recovery.
 - Retain the stage after interruptions or post-chroot errors until the user
   has explicitly discarded changes or successfully saved them.
 - Never overwrite or remove a pre-existing sccache sandbox configuration in a
