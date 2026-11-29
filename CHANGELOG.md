@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Start chroot sessions with a clean environment so host shell compiler and
+  cache settings do not leak into the stage.
 - Write standard zstd frames instead of pzstd's skippable-frame prefix, so
   archive-detecting tools such as Buildah recognize newly saved and converted
   stages. Existing pzstd archives remain readable.

@@ -2175,7 +2175,8 @@ do_chroot() {
 	fi
 	printf '\n'
 
-	local -a env_args=()
+	local -a env_args=(-i "HOME=/root" "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+	[[ -n "${TERM:-}" ]] && env_args+=("TERM=${TERM}")
 	local setup='
 if ! env-update; then
 	printf "  Warning: env-update failed; continuing\n" >&2
@@ -2207,12 +2208,8 @@ fi; '
 
 	if [[ -z "${update_system}" ]]; then
 		setup+='if [[ -f ~/.bashrc ]]; then . ~/.bashrc; fi'
-		if (( ${#env_args[@]} )); then
-			chroot "${tmp_folder}" /usr/bin/env "${env_args[@]}" \
-				/bin/bash --rcfile /proc/self/fd/3 -i 3<<< "${setup}"
-		else
-			chroot "${tmp_folder}" /bin/bash --rcfile /proc/self/fd/3 -i 3<<< "${setup}"
-		fi
+		chroot "${tmp_folder}" /usr/bin/env "${env_args[@]}" \
+			/bin/bash --rcfile /proc/self/fd/3 -i 3<<< "${setup}"
 	else
 		setup+='
 run_update_step() {

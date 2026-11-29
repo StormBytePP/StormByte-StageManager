@@ -105,6 +105,10 @@ Inside the chroot, cache environment is injected transparently
 .BR FEATURES+=ccache ,
 .BR SCCACHE_DIR ,
 and related variables) without writing those settings into the stage tree.
+The chroot starts with a clean environment, preserving the terminal type,
+and loads the stage's /etc/profile and, for interactive sessions,
+/root/.bashrc. Host shell exports are not inherited. The stage can still
+configure compiler caches independently.
 .PP
 Configuration is loaded by
 .B loadConfig

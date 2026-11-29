@@ -275,6 +275,12 @@ workspace rather than discarding its contents.
 
 BIND mode is the other exclusive: host directory, no sidecar.
 
+The chroot starts with a clean environment rather than inheriting the host
+shell's exports. It loads the stage's `/etc/profile` and, for interactive
+sessions, `/root/.bashrc`. The terminal type is preserved. Cache options
+configured by StageManager are added to this environment; the stage may also
+configure its own compiler caches independently.
+
 ---
 
 ## Storage backends (`use` / `update` / `rebase`)

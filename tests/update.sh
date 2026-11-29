@@ -55,6 +55,8 @@ EOF
 cat > "${tree}/usr/bin/emerge" <<'EOF'
 #!/bin/bash
 echo "PORTAGE:$*:profile=${STAGE_PROFILE_ACTIVE:-missing}"
+echo "CACHE_ENV:${CC:-unset}:${CXX:-unset}:${CMAKE_C_COMPILER_LAUNCHER:-unset}:${CMAKE_CXX_COMPILER_LAUNCHER:-unset}:${RUSTC_WRAPPER:-unset}:${FEATURES:-unset}:${HOST_ONLY:-unset}"
+echo "CACHE_DIRS:${CCACHE_DIR:-unset}:${CCACHE_MAXSIZE:-unset}:${SCCACHE_DIR:-unset}:${SCCACHE_CACHE_SIZE:-unset}"
 printf '%s\n' "$*" >> /updated
 if [[ -f /fail-step ]]; then
 	IFS= read -r fail < /fail-step
@@ -84,6 +86,7 @@ run_manager() {
 		bash -c '
 			source "$1"
 			shift
+			USE_CCACHE=NO USE_SCCACHE=NO
 			# Package-manager commands run in a real chroot; system mounts are not needed by the fixtures.
 			mount_system() { :; }
 			unmount_system() { :; }
@@ -95,15 +98,33 @@ assert_output() {
 }
 
 make_stage
-run_manager update stage.tar.gz portage > "${tmp}/output" 2>&1
+CC=/usr/lib/ccache/bin/clang-22 CXX=/usr/lib/ccache/bin/clang++-22 \
+	CMAKE_C_COMPILER_LAUNCHER=ccache CMAKE_CXX_COMPILER_LAUNCHER=ccache \
+	RUSTC_WRAPPER=/usr/bin/sccache FEATURES=ccache HOST_ONLY=host \
+	run_manager update stage.tar.gz portage > "${tmp}/output" 2>&1
 assert_output 'PORTAGE:--sync --ask=n:profile=loaded'
 assert_output 'PORTAGE:--update --deep --newuse --ask=n world:profile=loaded'
 assert_output 'PORTAGE:--depclean --ask=n:profile=loaded'
+assert_output 'CACHE_ENV:unset:unset:unset:unset:unset:unset:unset'
+assert_output 'CACHE_DIRS:unset:unset:unset:unset'
 [[ "$(tar -xOzf "${stages}/stage.tar.gz" ./updated | wc -l)" -eq 3 ]]
 if grep -Fq 'Save changes?' "${tmp}/output"; then
 	echo "Update unexpectedly prompted for confirmation" >&2
 	exit 1
 fi
+
+TARBALL_FOLDER="${stages}" CC=/host/clang HOST_ONLY=host \
+	bash -c '
+		source "$1"
+		tmp_folder="$2"
+		tarball=stage.tar.gz
+		USE_CCACHE=YES CCACHE_DIR=/cache/ccache CCACHE_CACHE_SIZE=2G
+		USE_SCCACHE=YES SCCACHE_DIR=/cache/sccache SCCACHE_CACHE_SIZE=3G
+		do_chroot portage
+	' "${root}/StormByte-StageManager" "${tmp}/source" "${tree}" > "${tmp}/output" 2>&1
+assert_output 'CACHE_ENV:unset:unset:unset:unset:/usr/bin/sccache:ccache:unset'
+assert_output 'CACHE_DIRS:/cache/ccache:2G:/cache/sccache:3G'
+rm "${tree}/updated"
 
 make_stage
 run_manager update stage.tar.gz apt > "${tmp}/output" 2>&1
@@ -181,14 +202,19 @@ printf '#!/bin/bash\nexit 1\n' > "${tmp}/hostbin/env-update"
 chmod +x "${tmp}/hostbin/env-update"
 printf 'export STAGE_PROFILE_ACTIVE=loaded\nreturn 1\n' > "${tmp}/profile"
 printf 'export STAGE_BASHRC_ACTIVE=loaded\n' > "${tmp}/home/.bashrc"
-printf 'printf "SHELL:%%s:%%s\\n" "$STAGE_PROFILE_ACTIVE" "$STAGE_BASHRC_ACTIVE"\nexit\n' | \
+printf 'printf "SHELL:%%s:%%s:%%s:%%s:%%s:%%s\\n" "$STAGE_PROFILE_ACTIVE" "$STAGE_BASHRC_ACTIVE" "$HOME" "$TERM" "${CC:-unset}" "${HOST_ONLY:-unset}"\nexit\n' | \
 	TARBALL_FOLDER="${stages}" PATH="${tmp}/hostbin:${PATH}" HOME="${tmp}/home" TEST_PROFILE="${tmp}/profile" \
+	TEST_BASHRC="${tmp}/home/.bashrc" TEST_ENV_UPDATE="${tmp}/hostbin/env-update" \
+	TERM=stage-test CC=/usr/lib/ccache/bin/clang-22 HOST_ONLY=host \
 	bash -c '
 		source "$1"
+		USE_CCACHE=NO USE_SCCACHE=NO
 		chroot() {
 			local init
 			init="$(cat <&3)"
 			init="${init/if ! . \/etc\/profile; then/if ! . \"${TEST_PROFILE}\"; then}"
+			init="${init/if ! env-update; then/if ! \"${TEST_ENV_UPDATE}\"; then}"
+			init="${init//\~\/.bashrc/\"${TEST_BASHRC}\"}"
 			shift
 			"$@" 3<<< "${init}"
 		}
@@ -198,7 +224,7 @@ printf 'printf "SHELL:%%s:%%s\\n" "$STAGE_PROFILE_ACTIVE" "$STAGE_BASHRC_ACTIVE"
 	' "${root}/StormByte-StageManager" "${tmp}/source" "${tree}" > "${tmp}/output" 2>&1
 assert_output 'Warning: env-update failed; continuing'
 assert_output 'Warning: could not load /etc/profile; continuing'
-assert_output 'SHELL:loaded:loaded'
+assert_output 'SHELL:loaded:loaded:/root:stage-test:unset:unset'
 if grep -Fq Reminder "${tmp}/output"; then
 	echo "Unexpected chroot reminder" >&2
 	exit 1
