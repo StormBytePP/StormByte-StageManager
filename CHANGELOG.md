@@ -6,7 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
-[Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/3.1.0...HEAD
+[Unreleased]: https://github.com/StormBytePP/StormByte-StageManager/compare/3.2.0...HEAD
+
+## [3.2.0] - 2026-11-30
+
+### Added
+
+- Detect Gentoo and non-Gentoo Linux stages for `use`, `update` and `rebase`.
+
+### Changed
+
+- Disable Gentoo-specific cache integration, mounts, initialization and
+  cleanup for non-Gentoo stages while preserving their temporary files and
+  logs. Explicit extra bind mounts remain available.
+- Validate Gentoo-specific configuration only when a Gentoo stage is selected.
+
+[3.2.0]: https://github.com/StormBytePP/StormByte-StageManager/compare/3.1.0...3.2.0
 
 ## [3.1.0] - 2026-11-28
 

@@ -1,15 +1,22 @@
-.TH STORMBYTE-STAGEMANAGER 1 "November 2026" "StormByte 3.1.0" "User Commands"
+.TH STORMBYTE-STAGEMANAGER 1 "November 2026" "StormByte 3.2.0" "User Commands"
 .SH NAME
-StormByte-StageManager \- manage Gentoo stage tarballs, chroots, caches and downloads
+StormByte-StageManager \- manage Linux stage tarballs, chroots, caches and Gentoo downloads
 .SH SYNOPSIS
 .B StormByte-StageManager
 [\fICOMMAND\fR] [\fIARGS\fR...]
 .SH DESCRIPTION
 .B StormByte-StageManager
-manages Gentoo stage3 (and similar) environments stored as compressed tarballs.
+manages Linux environments stored as compressed tarballs.
 It can list stages, enter a chroot, update unattended, rebase into a new
 filename, stream-recompress or export stages, delete or rename them, download
 official stage3 images, and attach free-form notes.
+.PP
+Stages are identified from os-release, with /etc/gentoo-release as a fallback
+when no ID is available. Non-Gentoo stages do not use the Gentoo package,
+repository, distfile or patch binds, compiler caches, env-update or Gentoo
+cleanup. Their temporary files and logs are preserved when saving. Explicit
+extra bind mounts remain active. The stage must provide executable
+/bin/bash and /usr/bin/env compatible with the host.
 .PP
 .BR use ,
 .B update
@@ -543,10 +550,10 @@ Lock the stage, extract into temporary storage, apply bind mounts and optional
 caches, enter an interactive chroot, then unmount, clean Portage temporary
 data, optionally save the stage tarball, release shared FILE caches, and unlock.
 .B env-update
-and
+is run for Gentoo stages, and
 .B /etc/profile
-are run before the interactive prompt; failures are reported but do not block
-the shell.
+is loaded for all stages before the interactive prompt; failures are reported
+but do not block the shell.
 .PP
 On exit from the chroot the user is prompted to save
 .B stage

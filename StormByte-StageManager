@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # =============================================================================
-# StormByte-StageManager — Gentoo stage tarball manager for chroot operations
+# StormByte-StageManager — Linux stage tarball manager for chroot operations
 # =============================================================================
-# Manages Gentoo chroot environments from compressed tarballs (list, use,
+# Manages Linux chroot environments from compressed tarballs (list, use,
 # rebase, convert, export, delete, rename, download, notes).
 #
 # Config: loadConfig() from functions.sh — ${workdir}/${self}.conf then
@@ -14,7 +14,7 @@ set -o pipefail
 # -----------------------------------------------------------------------------
 # Version requirements
 # -----------------------------------------------------------------------------
-readonly STORMBYTE_STAGEMANAGER_VERSION="3.1.0"
+readonly STORMBYTE_STAGEMANAGER_VERSION="3.2.0"
 readonly REQUIRE_STORMBYTE_FUNCTIONS="1.3.0"
 
 # Exit codes
@@ -144,6 +144,7 @@ _did_tmp=0
 _did_zram=0
 _preserve_tmp=0
 _save_new=0
+_stage_gentoo=1
 _partial_path=""
 _owned_artifacts=()
 
@@ -215,8 +216,12 @@ assert_stage_path() {
 
 assert_stage_paths() {
 	local path
-	for path in "${PKG_DIR}" "${DISTFILES_DIR}" "${REPOS_DIR}" \
-		/proc /dev /sys /run /tmp /var/tmp /var/log /root/.bash_history; do
+	local -a paths=(/proc /dev /sys /run)
+	if [[ "${_stage_gentoo}" -eq 1 ]]; then
+		paths+=("${PKG_DIR}" "${DISTFILES_DIR}" "${REPOS_DIR}" \
+			/tmp /var/tmp /var/log /root/.bash_history)
+	fi
+	for path in "${paths[@]}"; do
 		assert_stage_path "${path}"
 	done
 	[[ "${USE_CCACHE}" == "YES" ]] && assert_stage_path "${CCACHE_DIR}"
@@ -226,9 +231,9 @@ assert_stage_paths() {
 	fi
 	[[ "${USE_GENTOO_PATCHES_BIND}" == "YES" ]] && assert_stage_path /etc/portage/patches
 	if [[ -n "${EXTRA_BIND_MOUNT:-}" ]]; then
-		local -a paths
-		IFS=';' read -ra paths <<< "${EXTRA_BIND_MOUNT}"
-		for path in "${paths[@]}"; do
+		local -a extra_paths
+		IFS=';' read -ra extra_paths <<< "${EXTRA_BIND_MOUNT}"
+		for path in "${extra_paths[@]}"; do
 			[[ -n "${path}" ]] && assert_stage_path "${path}"
 		done
 	fi
@@ -252,12 +257,12 @@ emergency_cleanup() {
 	fi
 
 	if [[ -n "${tmp_folder:-}" ]]; then
-		_umount_path "${tmp_folder}${CCACHE_DIR:-}"
-		_umount_path "${tmp_folder}${SCCACHE_DIR:-}"
-		_umount_path "${tmp_folder}${PKG_DIR:-}"
-		_umount_path "${tmp_folder}${DISTFILES_DIR:-}"
-		_umount_path "${tmp_folder}${REPOS_DIR:-}"
-		_umount_path "${tmp_folder}/etc/portage/patches"
+		[[ "${USE_CCACHE:-NO}" == "YES" && -n "${CCACHE_DIR:-}" ]] && _umount_path "${tmp_folder}${CCACHE_DIR}"
+		[[ "${USE_SCCACHE:-NO}" == "YES" && -n "${SCCACHE_DIR:-}" ]] && _umount_path "${tmp_folder}${SCCACHE_DIR}"
+		[[ "${USE_PKG_BIND:-NO}" == "YES" && -n "${PKG_DIR:-}" ]] && _umount_path "${tmp_folder}${PKG_DIR}"
+		[[ "${USE_DISTFILES_BIND:-NO}" == "YES" && -n "${DISTFILES_DIR:-}" ]] && _umount_path "${tmp_folder}${DISTFILES_DIR}"
+		[[ "${USE_REPOS_BIND:-NO}" == "YES" && -n "${REPOS_DIR:-}" ]] && _umount_path "${tmp_folder}${REPOS_DIR}"
+		[[ "${USE_GENTOO_PATCHES_BIND:-NO}" == "YES" ]] && _umount_path "${tmp_folder}/etc/portage/patches"
 		if [[ -n "${EXTRA_BIND_MOUNT:-}" ]]; then
 			local saved_ifs="${IFS}" mount_path
 			IFS=';' read -ra extra_mounts <<< "${EXTRA_BIND_MOUNT}"
@@ -372,14 +377,14 @@ chown_owned_artifacts() {
 display_header() {
 	printf '\n  %sStormByte StageManager%s  %sv%s%s\n' \
 		"${_UI_BOLD_CYAN}" "${_UI_RESET}" "${_UI_DIM}" "${STORMBYTE_STAGEMANAGER_VERSION}" "${_UI_RESET}"
-	printf '  Gentoo stage and chroot manager\n\n'
+	printf '  Linux stage and chroot manager\n\n'
 }
 
 # @brief Built-in usage (no arguments / unknown command / help).
 display_usage() {
 	cat <<EOF
 ${_UI_BOLD_WHITE}Description${_UI_RESET}
-	Manages Gentoo chroot environments from compressed tarballs.
+	Manages Linux chroot environments from compressed tarballs.
 	Config  →  ${_UI_CYAN}/etc/conf.d/StormByte-StageManager.conf${_UI_RESET}
 
 ${_UI_BOLD_WHITE}Usage${_UI_RESET}
@@ -1082,6 +1087,35 @@ check_vars() {
 
 	check_compression_levels || errors=1
 
+	if [[ -n "${EXTRA_BIND_MOUNT:-}" ]]; then
+		local saved_ifs="${IFS}" mount_path
+		IFS=';' read -ra extra_mounts <<< "${EXTRA_BIND_MOUNT}"
+		IFS="${saved_ifs}"
+		for mount_path in "${extra_mounts[@]}"; do
+			[[ -z "${mount_path}" ]] && continue
+			if ! validate_safe_path "EXTRA_BIND_MOUNT entry" "${mount_path}"; then
+				errors=1
+				continue
+			fi
+			case "${mount_path}" in
+				/|/dev|/sys|/proc|/run|/tmp|/boot|/root)
+					echo "${_UI_RED}  ✗${_UI_RESET} EXTRA_BIND_MOUNT rejects protected path: ${mount_path}" >&2
+					errors=1
+					;;
+			esac
+			if [[ ! -e "${mount_path}" ]]; then
+				echo "${_UI_RED}  ✗${_UI_RESET} EXTRA_BIND_MOUNT path does not exist: ${mount_path}" >&2
+				errors=1
+			fi
+		done
+	fi
+
+	[[ "${errors}" -eq 0 ]] || displayError "Configuration validation failed"
+}
+
+# @brief Validate Gentoo-specific settings after identifying the stage.
+check_gentoo_vars() {
+	local errors=0
 	if [[ "${USE_CCACHE}" != "NO" && "${USE_CCACHE}" != "YES" ]]; then
 		echo "${_UI_RED}  ✗${_UI_RESET} USE_CCACHE must be YES or NO" >&2
 		errors=1
@@ -1224,32 +1258,6 @@ check_vars() {
 	elif [[ "${USE_REPOS_BIND}" == "YES" && ! -d "${REPOS_DIR}" ]]; then
 		echo "${_UI_RED}  ✗${_UI_RESET} REPOS_DIR does not exist: ${REPOS_DIR}" >&2; errors=1
 	fi
-
-	if [[ -n "${EXTRA_BIND_MOUNT:-}" ]]; then
-		local saved_ifs="${IFS}" mount_path
-		IFS=';' read -ra extra_mounts <<< "${EXTRA_BIND_MOUNT}"
-		IFS="${saved_ifs}"
-		for mount_path in "${extra_mounts[@]}"; do
-			[[ -z "${mount_path}" ]] && continue
-			if ! validate_safe_path "EXTRA_BIND_MOUNT entry" "${mount_path}"; then
-				errors=1
-				continue
-			fi
-			case "${mount_path}" in
-				/|/dev|/sys|/proc|/run|/tmp|/boot|/root)
-					echo "${_UI_RED}  ✗${_UI_RESET} EXTRA_BIND_MOUNT rejects protected path: ${mount_path}" >&2
-					errors=1
-					;;
-			esac
-			if [[ ! -e "${mount_path}" ]]; then
-				echo "${_UI_RED}  ✗${_UI_RESET} EXTRA_BIND_MOUNT path does not exist: ${mount_path}" >&2
-				errors=1
-			fi
-		done
-	fi
-
-	ccache_file="${TARBALL_FOLDER}/ccache.tbz2"
-	sccache_file="${TARBALL_FOLDER}/sccache.tbz2"
 
 	[[ "${errors}" -eq 0 ]] || displayError "Configuration validation failed"
 }
@@ -1521,11 +1529,14 @@ cmd_use() {
 	create_tmp_folder
 	mount_temp
 	extract_archive
+	configure_stage
 	assert_stage_paths
-	mount_pkg
-	mount_distfiles
-	mount_repos
-	mount_gentoo_patches
+	if [[ "${_stage_gentoo}" -eq 1 ]]; then
+		mount_pkg
+		mount_distfiles
+		mount_repos
+		mount_gentoo_patches
+	fi
 	mount_extra_bind_mounts
 	prepare_cache
 	unpack_cache
@@ -1556,7 +1567,7 @@ cmd_use() {
 	_tree_has_mounts "${tmp_folder}" children \
 		&& displayError "Stage mounts remain; preserving the extracted tree"
 	assert_stage_paths
-	if [[ -z "${update_system}" || "${update_status}" -eq 0 ]]; then
+	if [[ "${_stage_gentoo}" -eq 1 ]] && [[ -z "${update_system}" || "${update_status}" -eq 0 ]]; then
 		clean_stage
 	fi
 	save_changes "" "${save_decision}"
@@ -1601,11 +1612,14 @@ cmd_rebase() {
 	create_tmp_folder
 	mount_temp
 	extract_archive
+	configure_stage
 	assert_stage_paths
-	mount_pkg
-	mount_distfiles
-	mount_repos
-	mount_gentoo_patches
+	if [[ "${_stage_gentoo}" -eq 1 ]]; then
+		mount_pkg
+		mount_distfiles
+		mount_repos
+		mount_gentoo_patches
+	fi
 	mount_extra_bind_mounts
 	prepare_cache
 	unpack_cache
@@ -1626,7 +1640,7 @@ cmd_rebase() {
 	_tree_has_mounts "${tmp_folder}" children \
 		&& displayError "Stage mounts remain; preserving the extracted tree"
 	assert_stage_paths
-	clean_stage
+	[[ "${_stage_gentoo}" -eq 1 ]] && clean_stage
 	save_changes "${destination}" "${save_decision}"
 	cache_release || displayError "Could not release shared caches; workspaces were retained"
 	chown_owned_artifacts
@@ -2063,6 +2077,11 @@ unprepare_cache() {
 # @brief Mount /proc /dev /sys /run into the stage tree.
 mount_system() {
 	local path
+	for path in proc dev sys run; do
+		if [[ ! -d "${tmp_folder}/${path}" ]]; then
+			run_step "Creating /${path}" mkdir -p "${tmp_folder}/${path}"
+		fi
+	done
 	run_step "Mounting /proc" mount -t proc /proc "${tmp_folder}/proc"
 	for path in dev sys run; do
 		run_step "Mounting /${path}" mount --rbind "/${path}" "${tmp_folder}/${path}"
@@ -2082,6 +2101,51 @@ unmount_system() {
 # -----------------------------------------------------------------------------
 # Archive + chroot
 # -----------------------------------------------------------------------------
+
+# @brief Detect Gentoo without executing stage-provided metadata.
+configure_stage() {
+	local path release="" key value id="" id_like=""
+	_stage_gentoo=0
+	assert_stage_path /etc
+	for path in /etc/os-release /usr/lib/os-release; do
+		if [[ "${path}" == "/etc/os-release" && -L "${tmp_folder}${path}" ]] \
+			&& [[ "$(readlink -- "${tmp_folder}${path}")" == "/usr/lib/os-release" ]]; then
+			continue
+		fi
+		assert_stage_path "${path}"
+		if [[ -f "${tmp_folder}${path}" ]]; then
+			release="${tmp_folder}${path}"
+			break
+		fi
+	done
+	if [[ -n "${release}" ]]; then
+		while IFS='=' read -r key value || [[ -n "${key}${value}" ]]; do
+			case "${key}" in
+				ID|ID_LIKE)
+					value="${value#\"}"; value="${value%\"}"
+					value="${value#\'}"; value="${value%\'}"
+					if [[ "${key}" == "ID" ]]; then id="${value}"; else id_like="${value}"; fi
+					;;
+			esac
+		done < "${release}"
+	fi
+	assert_stage_path /etc/gentoo-release
+	if [[ "${id}" == "gentoo" || " ${id_like//[[:space:]]/ } " == *" gentoo "* ]] \
+		|| [[ -z "${id}" && -f "${tmp_folder}/etc/gentoo-release" ]]; then
+		_stage_gentoo=1
+		info "Stage type" "Gentoo"
+		check_gentoo_vars
+	else
+		info "Stage type" "${id:-unknown} (non-Gentoo)"
+		USE_CCACHE=NO USE_CCACHE_BIND=NO USE_CCACHE_FILE=NO
+		USE_SCCACHE=NO USE_SCCACHE_BIND=NO USE_SCCACHE_FILE=NO
+		USE_PKG_BIND=NO USE_DISTFILES_BIND=NO USE_REPOS_BIND=NO USE_GENTOO_PATCHES_BIND=NO
+	fi
+	if ! /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin \
+		chroot "${tmp_folder}" /bin/bash --noprofile --norc -c '[[ -x /usr/bin/env ]]'; then
+		displayError "Stage requires executable /bin/bash and /usr/bin/env compatible with the host"
+	fi
+}
 
 # @brief Extract the selected stage into tmp_folder (use/rebase only).
 extract_archive() {
@@ -2177,10 +2241,15 @@ do_chroot() {
 
 	local -a env_args=(-i "HOME=/root" "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
 	[[ -n "${TERM:-}" ]] && env_args+=("TERM=${TERM}")
-	local setup='
+	local setup=''
+	if [[ "${_stage_gentoo}" -eq 1 ]]; then
+		setup+='
 if ! env-update; then
 	printf "  Warning: env-update failed; continuing\n" >&2
 fi
+'
+	fi
+	setup+='
 if ! . /etc/profile; then
 	printf "  Warning: could not load /etc/profile; continuing\n" >&2
 fi
@@ -2233,6 +2302,9 @@ run_update_step "emerge depclean" emerge --depclean --ask=n || exit $?
 			apt)
 				env_args+=("DEBIAN_FRONTEND=noninteractive")
 				setup+='
+if [[ ! -s /etc/resolv.conf ]]; then
+	printf "  Warning: /etc/resolv.conf is missing or empty; DNS may not work\n" >&2
+fi
 run_update_step "apt update" apt-get update &&
 run_update_step "apt upgrade" apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold upgrade &&
 run_update_step "apt autoremove" apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold autoremove || exit $?

@@ -42,11 +42,13 @@ copy_binary() {
 }
 copy_binary /bin/bash
 copy_binary /usr/bin/env
+copy_binary /usr/bin/id
 
 cat > "${tree}/etc/profile" <<'EOF'
 export STAGE_PROFILE_ACTIVE=loaded
 if [[ -f /fail-profile ]]; then return 1; fi
 EOF
+printf 'ID=gentoo\n' > "${tree}/etc/os-release"
 cat > "${tree}/usr/sbin/env-update" <<'EOF'
 #!/bin/bash
 echo "INIT:env-update"
@@ -66,6 +68,7 @@ EOF
 cat > "${tree}/usr/bin/apt-get" <<'EOF'
 #!/bin/bash
 echo "APT:$*:frontend=${DEBIAN_FRONTEND:-missing}:profile=${STAGE_PROFILE_ACTIVE:-missing}"
+echo "APT_CACHE:${CCACHE_DIR:-unset}:${SCCACHE_DIR:-unset}:${RUSTC_WRAPPER:-unset}:${FEATURES:-unset}"
 printf '%s\n' "$*" >> /updated
 if [[ -f /fail-step ]]; then
 	IFS= read -r fail < /fail-step
@@ -82,11 +85,26 @@ make_stage() {
 	tar -C "${tree}" -czf "${stages}/stage.tar.gz" .
 }
 run_manager() {
-	TARBALL_FOLDER="${stages}" STORAGE_SYSTEM=folder SKIP_CACHE=1 \
+	TARBALL_FOLDER="${stages}" STORAGE_SYSTEM=folder SKIP_CACHE="${TEST_SKIP_CACHE:-1}" \
 		bash -c '
 			source "$1"
 			shift
 			USE_CCACHE=NO USE_SCCACHE=NO
+			if [[ "${TEST_NON_GENTOO:-0}" == 1 ]]; then
+				USE_CCACHE=YES USE_CCACHE_FILE=YES USE_CCACHE_BIND=NO CCACHE_DIR=""
+				USE_SCCACHE=YES USE_SCCACHE_FILE=YES USE_SCCACHE_BIND=NO SCCACHE_DIR=""
+				USE_PKG_BIND=YES USE_DISTFILES_BIND=YES USE_REPOS_BIND=YES USE_GENTOO_PATCHES_BIND=YES
+				PKG_DIR=/nonexistent-gentoo-pkg DISTFILES_DIR=/nonexistent-gentoo-distfiles REPOS_DIR=/nonexistent-gentoo-repos
+			fi
+			if [[ "${TEST_GENTOO_CACHE:-0}" == 1 ]]; then
+				USE_CCACHE=YES USE_CCACHE_FILE=YES USE_CCACHE_BIND=NO CCACHE_DIR=/cache/ccache
+				USE_SCCACHE=NO
+			fi
+			if [[ "${TEST_INTERACTIVE:-0}" == 1 ]]; then
+				do_chroot() {
+					echo "CHROOT_FLAGS:${USE_CCACHE}:${USE_SCCACHE}:${USE_PKG_BIND}:${USE_REPOS_BIND}"
+				}
+			fi
 			# Package-manager commands run in a real chroot; system mounts are not needed by the fixtures.
 			mount_system() { :; }
 			unmount_system() { :; }
@@ -132,6 +150,112 @@ assert_output 'APT:update:frontend=noninteractive:profile=loaded'
 assert_output 'Dpkg::Options::=--force-confold upgrade:frontend=noninteractive:profile=loaded'
 assert_output 'Dpkg::Options::=--force-confold autoremove:frontend=noninteractive:profile=loaded'
 [[ "$(tar -xOzf "${stages}/stage.tar.gz" ./updated | wc -l)" -eq 3 ]]
+
+printf 'ID=debian\n' > "${tree}/etc/os-release"
+printf 'preserve tmp\n' > "${tree}/tmp/keep"
+printf 'preserve var tmp\n' > "${tree}/var/tmp/keep"
+printf 'preserve log\n' > "${tree}/var/log/keep"
+make_stage
+TEST_SKIP_CACHE=0 TEST_NON_GENTOO=1 run_manager update stage.tar.gz apt > "${tmp}/output" 2>&1
+assert_output 'debian (non-Gentoo)'
+assert_output 'APT_CACHE:unset:unset:unset:unset'
+assert_output 'Warning: /etc/resolv.conf is missing or empty'
+if grep -Eq 'INIT:env-update|Mounting (PKG|distfiles|repos|patches)|ccache|sccache' "${tmp}/output"; then
+	echo "Debian unexpectedly used Gentoo integration" >&2
+	exit 1
+fi
+[[ "$(tar -xOzf "${stages}/stage.tar.gz" ./tmp/keep)" == 'preserve tmp' ]]
+[[ "$(tar -xOzf "${stages}/stage.tar.gz" ./var/tmp/keep)" == 'preserve var tmp' ]]
+[[ "$(tar -xOzf "${stages}/stage.tar.gz" ./var/log/keep)" == 'preserve log' ]]
+if tar -tzf "${stages}/stage.tar.gz" | grep -Eq 'nonexistent-gentoo|etc/sandbox.d'; then
+	echo "Debian stage contains Gentoo integration paths" >&2
+	exit 1
+fi
+printf 'update\n' > "${tree}/fail-step"
+make_stage
+before="$(sha256sum "${stages}/stage.tar.gz")"
+if TEST_SKIP_CACHE=0 TEST_NON_GENTOO=1 run_manager update stage.tar.gz apt > "${tmp}/output" 2>&1; then
+	echo "Failed Debian update was accepted" >&2
+	exit 1
+fi
+[[ "${before}" == "$(sha256sum "${stages}/stage.tar.gz")" ]]
+assert_output 'stage changes will not be saved'
+rm "${tree}/fail-step"
+for operation in use rebase; do
+	make_stage
+	if [[ "${operation}" == use ]]; then
+		CONFIRM=1 TEST_INTERACTIVE=1 TEST_SKIP_CACHE=0 TEST_NON_GENTOO=1 run_manager use stage.tar.gz > "${tmp}/output" 2>&1
+		result="${stages}/stage.tar.gz"
+	else
+		CONFIRM=1 TEST_INTERACTIVE=1 TEST_SKIP_CACHE=0 TEST_NON_GENTOO=1 run_manager rebase stage.tar.gz rebased.tar.gz > "${tmp}/output" 2>&1
+		result="${stages}/rebased.tar.gz"
+	fi
+	assert_output 'CHROOT_FLAGS:NO:NO:NO:NO'
+	[[ "$(tar -xOzf "${result}" ./tmp/keep)" == 'preserve tmp' ]]
+	[[ "$(tar -xOzf "${result}" ./var/log/keep)" == 'preserve log' ]]
+done
+
+mkdir -p "${tree}/usr/lib"
+printf 'ID=debian\n' > "${tree}/usr/lib/os-release"
+rm "${tree}/etc/os-release"
+ln -s /usr/lib/os-release "${tree}/etc/os-release"
+make_stage
+TEST_SKIP_CACHE=0 TEST_NON_GENTOO=1 run_manager update stage.tar.gz apt > "${tmp}/output" 2>&1
+assert_output 'debian (non-Gentoo)'
+rm "${tree}/etc/os-release" "${tree}/usr/lib/os-release"
+
+make_stage
+TEST_SKIP_CACHE=0 TEST_NON_GENTOO=1 run_manager update stage.tar.gz apt > "${tmp}/output" 2>&1
+assert_output 'unknown (non-Gentoo)'
+
+printf 'ID=derivative\nID_LIKE="other gentoo"\n' > "${tree}/etc/os-release"
+make_stage
+if TEST_NON_GENTOO=1 run_manager update stage.tar.gz apt > "${tmp}/output" 2>&1; then
+	echo "Gentoo derivative bypassed Gentoo configuration validation" >&2
+	exit 1
+fi
+assert_output 'Stage type       Gentoo'
+assert_output 'Configuration validation failed'
+
+rm "${tree}/etc/os-release"
+printf 'Gentoo Linux\n' > "${tree}/etc/gentoo-release"
+make_stage
+if TEST_NON_GENTOO=1 run_manager update stage.tar.gz apt > "${tmp}/output" 2>&1; then
+	echo "Gentoo release marker bypassed Gentoo configuration validation" >&2
+	exit 1
+fi
+assert_output 'Stage type       Gentoo'
+assert_output 'Configuration validation failed'
+rm "${tree}/etc/gentoo-release"
+
+printf 'ID=gentoo\n' > "${tree}/etc/os-release"
+make_stage
+if TEST_SKIP_CACHE=0 TEST_GENTOO_CACHE=1 run_manager update stage.tar.gz portage > "${tmp}/output" 2>&1; then
+	echo "Gentoo stage without portage was accepted with a shared cache" >&2
+	exit 1
+fi
+assert_output 'Could not determine stage portage UID'
+
+printf 'ID=debian' > "${tree}/etc/os-release"
+mv "${tree}/bin/bash" "${tree}/bin/bash.disabled"
+make_stage
+if run_manager update stage.tar.gz apt > "${tmp}/output" 2>&1; then
+	echo "Stage without Bash was accepted" >&2
+	exit 1
+fi
+assert_output 'debian (non-Gentoo)'
+assert_output 'Stage requires executable /bin/bash'
+mv "${tree}/bin/bash.disabled" "${tree}/bin/bash"
+printf 'ID=gentoo\n' > "${tree}/etc/os-release"
+
+mkdir "${tmp}/missing-mounts"
+TARBALL_FOLDER="${stages}" bash -c '
+	source "$1"
+	tmp_folder="$2"
+	run_step() { shift; if [[ "$1" == mkdir ]]; then "$@"; fi; }
+	mount_system
+	for path in proc dev sys run; do [[ -d "${tmp_folder}/${path}" ]] || exit 1; done
+' "${root}/StormByte-StageManager" "${tmp}/source" "${tmp}/missing-mounts"
 
 for system in portage apt; do
 	if [[ "${system}" == portage ]]; then

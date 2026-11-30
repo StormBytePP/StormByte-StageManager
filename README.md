@@ -2,14 +2,14 @@
 
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![Language: Bash](https://img.shields.io/badge/language-Bash-4EAA25.svg)](https://www.gnu.org/software/bash/)
-[![Release](https://img.shields.io/badge/release-3.1.0-blue.svg)](https://github.com/StormBytePP/StormByte-StageManager/releases)
+[![Release](https://img.shields.io/badge/release-3.2.0-blue.svg)](https://github.com/StormBytePP/StormByte-StageManager/releases)
 [![helpers bash](https://img.shields.io/badge/functions.sh-%E2%89%A5%201.3.0-555)](https://github.com/StormBytePP/StormByte.Repository)
 
-CLI for Gentoo stage tarballs: list them, live inside one, save or throw the
-tree away, recompress without unpacking, fetch official stage3 images, leave
-notes. The parts that used to eat an afternoon — `/proc` `/dev` `/sys`, tmpfs
-vs zram, packing ccache, not leaving mounts after Ctrl-C — are the script’s
-job, not yours.
+CLI for Linux stage tarballs: list them, live inside one, save or throw the
+tree away, recompress without unpacking, fetch official Gentoo stage3 images,
+leave notes. The parts that used to eat an afternoon — `/proc` `/dev` `/sys`,
+tmpfs vs zram, packing ccache, not leaving mounts after Ctrl-C — are the
+script’s job, not yours.
 
 Needs **StormByte-functions-bash ≥ 1.3.0** (`confirm_yes`, `loadConfig`,
 `require_cmd`, `path_normalize`, `handleCommandWithOutput`, …). Same library
@@ -189,15 +189,29 @@ if no answer is possible, the extracted tree is preserved.
 Interruptions and errors after entering the chroot likewise preserve the tree
 until changes are saved or explicitly discarded.
 
-On entering a chroot, `env-update` and `/etc/profile` are run automatically;
-failures are warned about but do not prevent entry or an update. `update`
-executes `emerge --sync`, `emerge -uDN world`, and `emerge --depclean` with
+After extraction, `use`, `update` and `rebase` detect Gentoo using the stage's
+`/etc/os-release` (or `/usr/lib/os-release`), including `ID_LIKE=gentoo`.
+When no ID is available, `/etc/gentoo-release` is used as a fallback; an
+unidentified stage uses the non-Gentoo mode. The stage must provide an
+executable `/bin/bash` and `/usr/bin/env` compatible with the host.
+
+Non-Gentoo stages do not use StageManager's compiler caches, Gentoo package,
+distfile, repository or patch binds, `env-update`, or Gentoo cleanup. Their
+temporary files and logs are preserved on save. Explicit extra bind mounts
+still apply, and a stage may configure its own compiler caches. These decisions
+apply only to the current session; the configuration file is not changed.
+Make sure the stage's DNS configuration is usable before running an update.
+
+On entering a Gentoo chroot, `env-update` is run automatically; all stages
+load `/etc/profile`. Failures are warned about but do not prevent entry or an
+update. `update` executes `emerge --sync`, `emerge -uDN world`, and `emerge --depclean` with
 confirmation disabled for `portage`. For `apt` it runs `apt-get update`,
 `upgrade`, and `autoremove` noninteractively, keeping existing configuration
 files when dpkg cannot select a default. Any failed update step stops the
 sequence, discards stage changes, and returns a nonzero status. Shared FILE
 compiler caches and configured host bind mounts can still be modified on
-failure, as with `use`.
+failure, as with `use`. An apt update warns if `/etc/resolv.conf` is missing or
+empty; this does not verify DNS reachability.
 
 ---
 
